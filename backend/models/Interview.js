@@ -52,6 +52,13 @@ const interviewSchema = new mongoose.Schema(
       default: "pending",
     },
 
+    // Overall score/remark for THIS round, set by whoever is running the
+    // process (not tied to one interviewer) — separate from the per-
+    // interviewer `feedback` entries below, which each carry their own
+    // rating + comments.
+    marks: { type: Number, min: 0, max: 100, default: null },
+    remark: { type: String, default: "", trim: true },
+
     feedback: [feedbackSchema],
 
     // Dedupe flags for the reminder cron (jobs/interviewReminder.js).

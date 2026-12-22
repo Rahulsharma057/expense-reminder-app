@@ -1,7 +1,7 @@
 const express = require("express");
 const router = express.Router();
 const {
-  createIssuance, listIssuances, getSummary, suggestCategories, suggestItems,
+  createIssuance, listIssuances, getSummary, getPendingReturns, suggestCategories, suggestItems,
   getIssuance, updateIssuance, markReturned, reopenIssuance, deleteIssuance,
 } = require("../controllers/assetIssuanceController");
 const { protect } = require("../middleware/auth");
@@ -10,6 +10,7 @@ const { uploadAssetPhotos } = require("../middleware/upload");
 router.use(protect);
 
 router.get("/summary", getSummary);
+router.get("/pending-returns", getPendingReturns);
 router.get("/suggestions/categories", suggestCategories);
 router.get("/suggestions/items", suggestItems);
 

@@ -209,6 +209,23 @@ const getSummary = asyncHandler(async (req, res) => {
 
 /*
 =============================================================
+PENDING RETURNS — every currently-issued item in one unpaginated
+board, for the "who has what, what still needs to come back" view.
+Grouping by employee vs by item/category happens on the frontend from
+this same flat list, so there's only one endpoint to keep in sync.
+=============================================================
+*/
+
+const getPendingReturns = asyncHandler(async (req, res) => {
+  const records = await AssetIssuance.find({ ...getUserFilter(req), status: "Issued" })
+    .populate("employee", "name employeeCode department designation")
+    .sort({ issueDate: -1 });
+
+  res.json(records);
+});
+
+/*
+=============================================================
 SUGGESTIONS (autocomplete) — category / item name
 =============================================================
 */
@@ -371,6 +388,7 @@ module.exports = {
   createIssuance,
   listIssuances,
   getSummary,
+  getPendingReturns,
   suggestCategories,
   suggestItems,
   getIssuance,

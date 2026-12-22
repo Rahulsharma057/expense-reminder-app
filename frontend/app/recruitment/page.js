@@ -12,7 +12,7 @@ import {
 import {
   Add, Business, Close, Compare, Delete, Description, Edit,
   LocationOn, Phone, Search, VideoCameraFront, WhatsApp, WorkOutline,
-  Groups, PictureAsPdf, EventBusy,
+  Groups, PictureAsPdf, EventBusy, Visibility, FilterAlt,
 } from "@mui/icons-material";
 
 import { toast } from "react-toastify";
@@ -22,7 +22,7 @@ import Navbar from "../../components/Navbar";
 import api from "../../lib/api";
 import {
   fetchJobs, createJob, updateJob, deleteJob,
-  fetchCandidates, addCandidate, updateCandidate, deleteCandidate, compareCandidates,
+  fetchCandidates, fetchCandidate, addCandidate, updateCandidate, deleteCandidate, compareCandidates,
   scheduleInterview, fetchInterviews, updateInterview, markInterviewConfirmed,
   addInterviewFeedback, setInterviewOutcome, deleteInterview,
   buildWhatsAppReminderUrl,
@@ -406,6 +406,12 @@ function CandidatesTab({ jobs, jobFilter, setJobFilter, onSchedule }) {
   const [compareJobId, setCompareJobId] = useState("");
   const [compareData, setCompareData] = useState(null);
   const [comparing, setComparing] = useState(false);
+  const emptyCompareFilters = { minExperience: "", maxExpectedSalary: "", minRating: "", status: "all", withinBudgetOnly: false };
+  const [compareFilters, setCompareFilters] = useState(emptyCompareFilters);
+
+  const [viewTarget, setViewTarget] = useState(null);
+  const [viewData, setViewData] = useState(null);
+  const [viewLoading, setViewLoading] = useState(false);
 
   const emptyForm = {
     job: "", name: "", email: "", phone: "", experienceYears: "",
@@ -496,6 +502,7 @@ function CandidatesTab({ jobs, jobFilter, setJobFilter, onSchedule }) {
     if (!jobId) return toast.error("Pick a job first to compare its candidates");
 
     setCompareJobId(jobId);
+    setCompareFilters(emptyCompareFilters);
     setCompareOpen(true);
     setComparing(true);
     try {
@@ -507,6 +514,34 @@ function CandidatesTab({ jobs, jobFilter, setJobFilter, onSchedule }) {
       setComparing(false);
     }
   };
+
+  const filteredCompareCandidates = useMemo(() => {
+    const rows = compareData?.candidates || [];
+    return rows.filter((c) => {
+      if (compareFilters.minExperience && c.experienceYears < Number(compareFilters.minExperience)) return false;
+      if (compareFilters.maxExpectedSalary && c.expectedSalary > Number(compareFilters.maxExpectedSalary)) return false;
+      if (compareFilters.minRating && (c.avgFeedbackRating ?? c.overallRating ?? 0) < Number(compareFilters.minRating)) return false;
+      if (compareFilters.withinBudgetOnly && c.withinBudget !== true) return false;
+      if (compareFilters.status !== "all" && c.status !== compareFilters.status) return false;
+      return true;
+    });
+  }, [compareData, compareFilters]);
+
+  const openView = async (candidate) => {
+    setViewTarget(candidate);
+    setViewData(null);
+    setViewLoading(true);
+    try {
+      const response = await fetchCandidate(candidate._id);
+      setViewData(response.data);
+    } catch (error) {
+      toast.error(getErrorMessage(error, "Could not load candidate"));
+    } finally {
+      setViewLoading(false);
+    }
+  };
+
+  const closeView = () => { setViewTarget(null); setViewData(null); };
 
   return (
     <Box>
@@ -613,6 +648,9 @@ function CandidatesTab({ jobs, jobFilter, setJobFilter, onSchedule }) {
                           </IconButton>
                         </Tooltip>
                       )}
+                      <Tooltip title="View profile & rounds">
+                        <IconButton size="small" onClick={() => openView(candidate)} sx={{ color: PURPLE }}><Visibility fontSize="small" /></IconButton>
+                      </Tooltip>
                       <Tooltip title="Edit">
                         <IconButton size="small" onClick={() => openEdit(candidate)}><Edit fontSize="small" /></IconButton>
                       </Tooltip>
@@ -744,15 +782,59 @@ function CandidatesTab({ jobs, jobFilter, setJobFilter, onSchedule }) {
           ) : !compareData?.candidates?.length ? (
             <EmptyState title="No candidates to compare" subtitle="Add candidates to this job first." />
           ) : (
+            <>
+              <Paper elevation={0} sx={{ p: 1.5, mb: 2, borderRadius: 2.5, bgcolor: "#FAF9FC", border: "1px solid #ECE8F5" }}>
+                <Stack direction="row" alignItems="center" spacing={0.6} sx={{ mb: 1 }}>
+                  <FilterAlt sx={{ fontSize: 15, color: "#8A8498" }} />
+                  <Typography sx={{ fontSize: 11.5, fontWeight: 800, color: "#8A8498", textTransform: "uppercase" }}>Filters</Typography>
+                </Stack>
+                <Stack direction="row" spacing={1.2} flexWrap="wrap" rowGap={1} alignItems="center">
+                  <TextField
+                    size="small" type="number" label="Min experience (yrs)" sx={{ width: 150 }}
+                    value={compareFilters.minExperience}
+                    onChange={(e) => setCompareFilters((p) => ({ ...p, minExperience: e.target.value }))}
+                    InputLabelProps={{ shrink: true }}
+                  />
+                  <TextField
+                    size="small" type="number" label="Max expected CTC" sx={{ width: 150 }}
+                    value={compareFilters.maxExpectedSalary}
+                    onChange={(e) => setCompareFilters((p) => ({ ...p, maxExpectedSalary: e.target.value }))}
+                    InputLabelProps={{ shrink: true }}
+                  />
+                  <TextField
+                    size="small" type="number" label="Min rating" sx={{ width: 110 }}
+                    value={compareFilters.minRating}
+                    onChange={(e) => setCompareFilters((p) => ({ ...p, minRating: e.target.value }))}
+                    InputLabelProps={{ shrink: true }}
+                  />
+                  <FormControl size="small" sx={{ minWidth: 160 }}>
+                    <Select value={compareFilters.status} onChange={(e) => setCompareFilters((p) => ({ ...p, status: e.target.value }))} sx={{ borderRadius: 2, fontSize: 13 }}>
+                      <MenuItem value="all">All statuses</MenuItem>
+                      {CANDIDATE_STATUSES.map((s) => <MenuItem key={s.value} value={s.value}>{s.label}</MenuItem>)}
+                    </Select>
+                  </FormControl>
+                  <FormControlLabel
+                    control={<Switch size="small" checked={compareFilters.withinBudgetOnly} onChange={(e) => setCompareFilters((p) => ({ ...p, withinBudgetOnly: e.target.checked }))} />}
+                    label={<Typography sx={{ fontSize: 12.5 }}>Within budget only</Typography>}
+                  />
+                  {(compareFilters.minExperience || compareFilters.maxExpectedSalary || compareFilters.minRating || compareFilters.withinBudgetOnly || compareFilters.status !== "all") && (
+                    <Button size="small" onClick={() => setCompareFilters(emptyCompareFilters)} sx={{ textTransform: "none", fontWeight: 700, color: PURPLE_DARK }}>Clear</Button>
+                  )}
+                </Stack>
+              </Paper>
+
+              {filteredCompareCandidates.length === 0 ? (
+                <EmptyState title="No candidates match these filters" subtitle="Try loosening a filter above." />
+              ) : (
             <Box sx={{ overflowX: "auto" }}>
-              <Box sx={{ minWidth: 900 }}>
+              <Box sx={{ minWidth: 980 }}>
                 <Stack direction="row" spacing={0} sx={{ borderBottom: "2px solid #ECE8F5", pb: 1, mb: 1 }}>
-                  {["Rank", "Name", "Status", "Exp.", "Qualification", "Current CTC", "Expected CTC", "Notice", "Rating", "Rounds", "Budget Fit", "Resume"].map((h) => (
+                  {["Rank", "Name", "Status", "Exp.", "Qualification", "Current CTC", "Expected CTC", "Notice", "Rating", "Marks", "Rounds", "Budget Fit", "Resume"].map((h) => (
                     <Box key={h} sx={{ flex: h === "Name" ? 1.5 : 1, fontSize: 11, fontWeight: 800, color: "#8A8498", textTransform: "uppercase" }}>{h}</Box>
                   ))}
                 </Stack>
 
-                {compareData.candidates.map((c, index) => {
+                {filteredCompareCandidates.map((c, index) => {
                   const sMeta = statusMeta(c.status);
                   return (
                     <Stack key={c._id} direction="row" alignItems="center" spacing={0} sx={{ py: 1.2, borderBottom: "1px solid #F2EFF6" }}>
@@ -775,6 +857,11 @@ function CandidatesTab({ jobs, jobFilter, setJobFilter, onSchedule }) {
                       <Box sx={{ flex: 1 }}><Typography sx={{ fontSize: 12.5 }}>{c.noticePeriodDays}d</Typography></Box>
                       <Box sx={{ flex: 1 }}>
                         <Rating value={c.avgFeedbackRating ?? c.overallRating ?? 0} readOnly size="small" precision={0.5} />
+                      </Box>
+                      <Box sx={{ flex: 1 }}>
+                        <Typography sx={{ fontSize: 12.5, fontWeight: c.avgMarks !== null ? 700 : 400 }}>
+                          {c.avgMarks !== null ? `${c.avgMarks.toFixed(0)}/100` : "—"}
+                        </Typography>
                       </Box>
                       <Box sx={{ flex: 1 }}>
                         <Typography sx={{ fontSize: 12, color: "#15803D" }}>{c.passedRounds} pass</Typography>
@@ -801,10 +888,118 @@ function CandidatesTab({ jobs, jobFilter, setJobFilter, onSchedule }) {
                 })}
               </Box>
             </Box>
+              )}
+            </>
           )}
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2.5 }}>
           <Button onClick={() => setCompareOpen(false)} sx={{ textTransform: "none", fontWeight: 700 }}>Close</Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* ---------------- view candidate (read-only profile + rounds) ---------------- */}
+      <Dialog open={Boolean(viewTarget)} onClose={closeView} fullWidth maxWidth="sm" PaperProps={{ sx: { borderRadius: 3 } }}>
+        <DialogTitle sx={{ fontWeight: 800, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          {viewTarget?.name}
+          <IconButton size="small" onClick={closeView}><Close fontSize="small" /></IconButton>
+        </DialogTitle>
+        <DialogContent dividers>
+          {viewLoading || !viewData ? (
+            <Stack alignItems="center" sx={{ py: 5 }}><CircularProgress sx={{ color: PURPLE }} /></Stack>
+          ) : (
+            <Stack spacing={2}>
+              <Stack direction="row" spacing={1} flexWrap="wrap" rowGap={0.6} alignItems="center">
+                <Chip size="small" label={statusMeta(viewData.status).label} sx={{ bgcolor: statusMeta(viewData.status).bg, color: statusMeta(viewData.status).color, fontWeight: 800 }} />
+                {viewData.overallRating > 0 && <Rating value={viewData.overallRating} readOnly size="small" precision={0.5} />}
+                {viewData.resumeUrl && (
+                  <Button size="small" startIcon={<PictureAsPdf sx={{ fontSize: 15 }} />} component="a" href={viewData.resumeUrl} target="_blank" rel="noreferrer" sx={{ textTransform: "none", fontWeight: 700 }}>
+                    Resume
+                  </Button>
+                )}
+              </Stack>
+
+              <Stack spacing={0.5}>
+                <Typography sx={{ fontSize: 13 }}><b>Applying for:</b> {viewData.job?.title || "—"}</Typography>
+                {viewData.phone && <Typography sx={{ fontSize: 13 }}><b>Phone:</b> {viewData.phone}</Typography>}
+                {viewData.email && <Typography sx={{ fontSize: 13 }}><b>Email:</b> {viewData.email}</Typography>}
+                <Typography sx={{ fontSize: 13 }}><b>Experience:</b> {viewData.experienceYears} yrs{viewData.currentCompany ? ` at ${viewData.currentCompany}` : ""}{viewData.currentDesignation ? ` (${viewData.currentDesignation})` : ""}</Typography>
+                {viewData.qualification && <Typography sx={{ fontSize: 13 }}><b>Qualification:</b> {viewData.qualification}</Typography>}
+                {viewData.skills?.length > 0 && (
+                  <Stack direction="row" spacing={0.5} flexWrap="wrap" rowGap={0.5} sx={{ mt: 0.3 }}>
+                    {viewData.skills.map((s) => <Chip key={s} size="small" label={s} sx={{ height: 20, fontSize: 10, bgcolor: "#F5F1FB" }} />)}
+                  </Stack>
+                )}
+                <Typography sx={{ fontSize: 13 }}>
+                  <b>Salary:</b> {formatMoney(viewData.currentSalary)} current → {formatMoney(viewData.expectedSalary)} expected{viewData.negotiable ? " (negotiable)" : ""}
+                </Typography>
+                <Typography sx={{ fontSize: 13 }}><b>Notice period:</b> {viewData.noticePeriodDays} days</Typography>
+                {viewData.source && <Typography sx={{ fontSize: 13 }}><b>Source:</b> {viewData.source}</Typography>}
+                {viewData.notes && <Typography sx={{ fontSize: 13 }}><b>Notes:</b> {viewData.notes}</Typography>}
+              </Stack>
+
+              <Divider />
+
+              <Box>
+                <Typography sx={{ fontSize: 13, fontWeight: 800, mb: 1 }}>
+                  Interview Rounds {viewData.interviews?.length > 0 ? `(${viewData.interviews.length})` : ""}
+                </Typography>
+
+                {!viewData.interviews?.length ? (
+                  <Typography sx={{ fontSize: 12.5, color: "#8A8498" }}>No interviews scheduled yet.</Typography>
+                ) : (
+                  <Stack spacing={1}>
+                    {viewData.interviews.map((iv) => {
+                      const outcomeMeta = OUTCOME_META[iv.outcome] || OUTCOME_META.pending;
+                      return (
+                        <Paper key={iv._id} elevation={0} sx={{ p: 1.3, borderRadius: 2, bgcolor: "#FAF9FC" }}>
+                          <Stack direction="row" justifyContent="space-between" alignItems="center" flexWrap="wrap" rowGap={0.5}>
+                            <Stack direction="row" spacing={0.6} alignItems="center">
+                              <Typography sx={{ fontSize: 12.5, fontWeight: 700 }}>{iv.round}</Typography>
+                              <Chip size="small" label={iv.status} sx={{ height: 18, fontSize: 9, fontWeight: 700, textTransform: "capitalize", bgcolor: "#F1EDF8" }} />
+                              {iv.status === "completed" && (
+                                <Chip size="small" label={outcomeMeta.label} sx={{ height: 18, fontSize: 9, fontWeight: 800, bgcolor: outcomeMeta.bg, color: outcomeMeta.color }} />
+                              )}
+                            </Stack>
+                            {typeof iv.marks === "number" && iv.marks !== null && (
+                              <Chip size="small" label={`${iv.marks}/100`} sx={{ height: 18, fontSize: 9, fontWeight: 800, bgcolor: "#EEF2FF", color: "#4338CA" }} />
+                            )}
+                          </Stack>
+                          <Typography sx={{ fontSize: 11.5, color: "#6F6880", mt: 0.3 }}>{formatDateTime(iv.scheduledAt)}</Typography>
+                          {iv.remark && <Typography sx={{ fontSize: 12, color: "#6F6880", mt: 0.4, fontStyle: "italic" }}>&ldquo;{iv.remark}&rdquo;</Typography>}
+                          {iv.interviewers?.length > 0 && (
+                            <Typography sx={{ fontSize: 11, color: "#8A8498", mt: 0.4 }}>
+                              Interviewers: {iv.interviewers.map((p) => getUserName(p)).join(", ")}
+                            </Typography>
+                          )}
+                          {(iv.feedback || []).length > 0 && (
+                            <Stack spacing={0.4} sx={{ mt: 0.6 }}>
+                              {iv.feedback.map((f) => (
+                                <Stack key={f._id || f.interviewerName} direction="row" spacing={0.6} alignItems="center" flexWrap="wrap" rowGap={0.3}>
+                                  <Typography sx={{ fontSize: 11, fontWeight: 700 }}>{f.interviewerName}:</Typography>
+                                  <Rating value={f.rating} readOnly size="small" sx={{ fontSize: 13 }} />
+                                  <Chip
+                                    size="small" label={f.recommendation}
+                                    sx={{
+                                      height: 16, fontSize: 8.5, fontWeight: 700, textTransform: "capitalize",
+                                      bgcolor: f.recommendation === "hire" ? "#E8F7EE" : f.recommendation === "reject" ? "#FEE4E2" : "#FFF4E5",
+                                      color: f.recommendation === "hire" ? "#15803D" : f.recommendation === "reject" ? "#B42318" : "#B45309",
+                                    }}
+                                  />
+                                </Stack>
+                              ))}
+                            </Stack>
+                          )}
+                        </Paper>
+                      );
+                    })}
+                  </Stack>
+                )}
+              </Box>
+            </Stack>
+          )}
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2.5 }}>
+          <Button onClick={closeView} sx={{ textTransform: "none", fontWeight: 700 }}>Close</Button>
         </DialogActions>
       </Dialog>
     </Box>
@@ -830,6 +1025,9 @@ function InterviewsTab({ jobs, candidates, users, myId, presetCandidate, onConsu
   const [detail, setDetail] = useState(null);
   const [feedbackForm, setFeedbackForm] = useState({ rating: 0, comments: "", recommendation: "hold" });
   const [savingFeedback, setSavingFeedback] = useState(false);
+
+  const [roundForm, setRoundForm] = useState({ marks: "", remark: "" });
+  const [savingRound, setSavingRound] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -882,16 +1080,52 @@ function InterviewsTab({ jobs, candidates, users, myId, presetCandidate, onConsu
     setDetail(interview);
     const mine = (interview.feedback || []).find((f) => getId(f.interviewer) === myId);
     setFeedbackForm(mine ? { rating: mine.rating, comments: mine.comments, recommendation: mine.recommendation } : { rating: 0, comments: "", recommendation: "hold" });
+    setRoundForm({ marks: interview.marks ?? "", remark: interview.remark || "" });
   };
 
   const refreshDetail = async (id) => {
     try {
       const response = await api.get(`/interviews/${id}`);
       setDetail(response.data);
+      setRoundForm({ marks: response.data.marks ?? "", remark: response.data.remark || "" });
       setInterviews((previous) => previous.map((i) => (i._id === id ? { ...i, ...response.data } : i)));
     } catch {
       // detail dialog just keeps showing the stale copy — not fatal
     }
+  };
+
+  const saveRoundScore = async () => {
+    if (roundForm.marks !== "" && (Number(roundForm.marks) < 0 || Number(roundForm.marks) > 100)) {
+      return toast.error("Marks must be between 0 and 100");
+    }
+    try {
+      setSavingRound(true);
+      await updateInterview(detail._id, { marks: roundForm.marks === "" ? null : Number(roundForm.marks), remark: roundForm.remark });
+      toast.success("Round score saved");
+      refreshDetail(detail._id);
+    } catch (error) {
+      toast.error(getErrorMessage(error, "Could not save round score"));
+    } finally {
+      setSavingRound(false);
+    }
+  };
+
+  // Keeps the same candidate + carries forward the same interviewers,
+  // just bumps the round number — for when a candidate clears this
+  // round and needs to be booked for the next one.
+  const scheduleNextRound = () => {
+    setScheduleForm({
+      candidate: getId(detail.candidate),
+      round: `Round ${(detail.roundNumber || 1) + 1}`,
+      roundNumber: String((detail.roundNumber || 1) + 1),
+      scheduledAt: "",
+      durationMinutes: String(detail.durationMinutes || 30),
+      mode: detail.mode || "online",
+      location: "",
+      interviewers: (detail.interviewers || []).map(getId),
+    });
+    setDetail(null);
+    setScheduleOpen(true);
   };
 
   const submitFeedback = async () => {
@@ -991,6 +1225,9 @@ function InterviewsTab({ jobs, candidates, users, myId, presetCandidate, onConsu
                       {interview.status === "cancelled" && (
                         <Chip size="small" label="Cancelled" sx={{ height: 20, fontSize: 9.5, fontWeight: 800, bgcolor: "#F1EDF8", color: "#6B6478" }} />
                       )}
+                      {typeof interview.marks === "number" && interview.marks !== null && (
+                        <Chip size="small" label={`${interview.marks}/100`} sx={{ height: 20, fontSize: 9.5, fontWeight: 800, bgcolor: "#EEF2FF", color: "#4338CA" }} />
+                      )}
                     </Stack>
 
                     <Typography sx={{ fontSize: 11.5, color: PURPLE_DARK, fontWeight: 600, mt: 0.2 }}>{interview.job?.title}</Typography>
@@ -1019,6 +1256,12 @@ function InterviewsTab({ jobs, candidates, users, myId, presetCandidate, onConsu
                           {interview.interviewers.map((p) => getUserName(p)).join(", ")}
                         </Typography>
                       </Stack>
+                    )}
+
+                    {interview.remark && (
+                      <Typography sx={{ fontSize: 11.5, color: "#6F6880", mt: 0.6, fontStyle: "italic" }}>
+                        &ldquo;{interview.remark}&rdquo;
+                      </Typography>
                     )}
                   </Box>
                 </Stack>
@@ -1144,6 +1387,11 @@ function InterviewsTab({ jobs, candidates, users, myId, presetCandidate, onConsu
                       Cancel Interview
                     </Button>
                   )}
+                  {detail.outcome === "pass" && (
+                    <Button size="small" variant="outlined" onClick={scheduleNextRound} sx={{ borderRadius: 2, textTransform: "none", fontWeight: 700, color: PURPLE_DARK, borderColor: PURPLE }}>
+                      Schedule Next Round
+                    </Button>
+                  )}
                 </Stack>
 
                 {detail.status !== "cancelled" && (
@@ -1167,6 +1415,32 @@ function InterviewsTab({ jobs, candidates, users, myId, presetCandidate, onConsu
                           </Button>
                         ))}
                       </Stack>
+                    </Box>
+
+                    <Divider />
+                    <Box>
+                      <Typography sx={{ fontSize: 13, fontWeight: 800, mb: 1 }}>Round Score &amp; Remark</Typography>
+                      <Stack direction="row" spacing={1.5}>
+                        <TextField
+                          size="small" type="number" label="Marks (/100)" sx={{ width: 140 }}
+                          value={roundForm.marks}
+                          onChange={(e) => setRoundForm((p) => ({ ...p, marks: e.target.value }))}
+                          InputLabelProps={{ shrink: true }}
+                        />
+                        <TextField
+                          fullWidth size="small" multiline minRows={1} label="Remark for this round"
+                          placeholder="Overall note for this round — e.g. strong on fundamentals, weak on communication"
+                          value={roundForm.remark}
+                          onChange={(e) => setRoundForm((p) => ({ ...p, remark: e.target.value }))}
+                          InputLabelProps={{ shrink: true }}
+                        />
+                      </Stack>
+                      <Button
+                        size="small" variant="outlined" onClick={saveRoundScore} disabled={savingRound}
+                        sx={{ mt: 1, borderRadius: 2, textTransform: "none", fontWeight: 700 }}
+                      >
+                        {savingRound ? "Saving..." : "Save Round Score"}
+                      </Button>
                     </Box>
                   </>
                 )}
@@ -1296,6 +1570,13 @@ function RecruitmentInner() {
     loadAllCandidatesForScheduling();
     loadUsers();
   }, [loadJobs, loadAllCandidatesForScheduling, loadUsers]);
+
+  // The candidate list above is only a snapshot — refresh it whenever the
+  // Interviews tab is opened so newly-added candidates show up in the
+  // "Schedule Interview" dropdown instead of a stale/empty list.
+  useEffect(() => {
+    if (tab === 2) loadAllCandidatesForScheduling();
+  }, [tab, loadAllCandidatesForScheduling]);
 
   const goToCandidatesForJob = (job) => {
     setCandidateJobFilter(job._id);

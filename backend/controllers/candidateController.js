@@ -237,7 +237,8 @@ const compareCandidates = async (req, res) => {
 
     const interviews = candidateIds.length
       ? await Interview.find({ candidate: { $in: candidateIds } })
-          .select("candidate outcome feedback status scheduledAt")
+          .select("candidate outcome feedback status scheduledAt round roundNumber marks remark")
+          .sort({ roundNumber: 1, scheduledAt: 1 })
           .lean()
       : [];
 
@@ -256,9 +257,25 @@ const compareCandidates = async (req, res) => {
         ? allFeedback.reduce((sum, f) => sum + f.rating, 0) / allFeedback.length
         : null;
 
+      const markedRounds = theirInterviews.filter((i) => typeof i.marks === "number" && i.marks !== null);
+      const avgMarks = markedRounds.length
+        ? markedRounds.reduce((sum, i) => sum + i.marks, 0) / markedRounds.length
+        : null;
+
       const passedRounds = theirInterviews.filter((i) => i.outcome === "pass").length;
       const failedRounds = theirInterviews.filter((i) => i.outcome === "fail").length;
       const completedRounds = theirInterviews.filter((i) => i.status === "completed").length;
+
+      const rounds = theirInterviews.map((i) => ({
+        _id: i._id,
+        round: i.round,
+        roundNumber: i.roundNumber,
+        status: i.status,
+        outcome: i.outcome,
+        marks: i.marks,
+        remark: i.remark,
+        scheduledAt: i.scheduledAt,
+      }));
 
       // Fits the budget? Only meaningful if both sides have a number.
       const withinBudget =
@@ -279,17 +296,21 @@ const compareCandidates = async (req, res) => {
         noticePeriodDays: candidate.noticePeriodDays,
         overallRating: candidate.overallRating,
         avgFeedbackRating,
+        avgMarks,
         completedRounds,
         passedRounds,
         failedRounds,
         withinBudget,
         resumeUrl: candidate.resumeUrl,
+        rounds,
       };
     });
 
-    // Best-first: highest rating, then most passed rounds, then
-    // lowest expected salary (cheaper is a tiebreaker in their favour).
+    // Best-first: highest marks, then highest rating, then most passed
+    // rounds, then lowest expected salary (cheaper is a tiebreaker in
+    // their favour).
     rows.sort((a, b) => {
+      if (b.avgMarks !== a.avgMarks) return (b.avgMarks ?? -1) - (a.avgMarks ?? -1);
       const ratingA = a.avgFeedbackRating ?? a.overallRating ?? 0;
       const ratingB = b.avgFeedbackRating ?? b.overallRating ?? 0;
       if (ratingB !== ratingA) return ratingB - ratingA;

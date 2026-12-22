@@ -2,10 +2,11 @@
 
 import { Paper, Box, Typography } from "@mui/material";
 
-export default function StatCard({ icon, label, value, color, bg }) {
+export default function StatCard({ icon, label, value, color, bg, onClick }) {
   return (
     <Paper
       elevation={0}
+      onClick={onClick}
       sx={{
         p: { xs: 1.1, sm: 1.5 },
         height: "100%",
@@ -17,6 +18,9 @@ export default function StatCard({ icon, label, value, color, bg }) {
         display: "flex",
         flexDirection: "column",
         gap: 0.65,
+        cursor: onClick ? "pointer" : "default",
+        transition: "border-color 0.15s",
+        "&:hover": onClick ? { borderColor: "rgba(139,92,246,0.5)" } : undefined,
       }}
     >
       <Box

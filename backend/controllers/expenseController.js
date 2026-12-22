@@ -229,6 +229,7 @@ const listExpenses = asyncHandler(async (req, res) => {
     expenses,
     total,
     totalAmountAgg,
+    claimStatusAgg,
   ] = await Promise.all([
     Expense.find(filter)
       .sort({
@@ -253,13 +254,44 @@ const listExpenses = asyncHandler(async (req, res) => {
         },
       },
     ]),
+
+    // Same filter, but grouped by claim status — lets the UI show
+    // "Received/Claimed" vs "Not Claimed" totals alongside the grand
+    // total, over the WHOLE filtered set (not just the current page).
+    Expense.aggregate([
+      {
+        $match: filter,
+      },
+      {
+        $group: {
+          _id: "$claimStatus",
+          sum: { $sum: "$amount" },
+        },
+      },
+    ]),
   ]);
+
+  let receivedOrClaimedTotal = 0;
+  let notClaimedTotal = 0;
+
+  claimStatusAgg.forEach((row) => {
+    if (row._id === "Not Claimed") {
+      notClaimedTotal += row.sum || 0;
+    } else {
+      // "Claimed" and "Received" both count as money that's been
+      // accounted for; only "Not Claimed" is still pending.
+      receivedOrClaimedTotal += row.sum || 0;
+    }
+  });
 
   return res.json({
     expenses,
 
     totalAmount:
       totalAmountAgg[0]?.sum || 0,
+
+    receivedOrClaimedTotal,
+    notClaimedTotal,
 
     pagination: {
       page: pageNum,
@@ -772,6 +804,159 @@ const exportExcel = asyncHandler(
 
 /*
 =============================================================
+EXCEL IMPORT (bulk upload)
+=============================================================
+
+Takes the same file the "Export" button produces (same column
+headers), so the workflow is: export once to get the format,
+add new rows below the existing ones (or in a fresh copy),
+then import.
+
+IMPORTANT — existing expenses are never touched:
+  - This only ever INSERTS new Expense documents. It never
+    updates or deletes anything already in the database.
+  - Rows whose "Transaction ID" matches an expense the user
+    already has are skipped (not re-inserted), so re-importing
+    the same exported file twice doesn't create duplicates.
+    Rows with no Transaction ID (cash, etc.) can't be deduped
+    this way and will always be added as new rows.
+=============================================================
+*/
+
+// The "Export" button writes the Date column as a plain en-IN locale
+// string (DD/MM/YYYY), not ISO — and `new Date("13/11/2026")` fails
+// silently (either Invalid Date, or the wrong day for ambiguous dates
+// like "01/02/2026"). Parse that format explicitly; a real Date (Excel
+// may hand ExcelJS one if the cell is date-formatted) or an Excel
+// serial-date number both pass through too.
+const parseImportDate = (raw) => {
+  if (raw instanceof Date && !Number.isNaN(raw.getTime())) return raw;
+
+  if (typeof raw === "number") {
+    const fromSerial = new Date(Date.UTC(1899, 11, 30) + raw * 86400000);
+    return Number.isNaN(fromSerial.getTime()) ? null : fromSerial;
+  }
+
+  const str = String(raw ?? "").trim();
+  if (!str) return null;
+
+  const ddmmyyyy = str.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+  if (ddmmyyyy) {
+    const [, d, m, y] = ddmmyyyy;
+    const date = new Date(Number(y), Number(m) - 1, Number(d));
+    if (!Number.isNaN(date.getTime())) return date;
+  }
+
+  const fallback = new Date(str);
+  return Number.isNaN(fallback.getTime()) ? null : fallback;
+};
+
+const importExcel = asyncHandler(async (req, res) => {
+  if (!req.file) {
+    return res.status(400).json({ message: "Please attach an Excel (.xlsx) file." });
+  }
+
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(req.file.buffer);
+  const sheet = workbook.worksheets[0];
+
+  if (!sheet || sheet.rowCount < 2) {
+    return res.status(400).json({ message: "This file has no rows to import." });
+  }
+
+  // Match columns by header text (row 1), not position — so column
+  // order/extra columns in the sheet don't matter, only the headers do.
+  const colIndexToKey = {};
+  sheet.getRow(1).eachCell((cell, colNumber) => {
+    const text = String(cell.value || "").trim();
+    const matchKey = Object.keys(ALL_COLUMNS).find((key) => ALL_COLUMNS[key].header === text);
+    if (matchKey) colIndexToKey[colNumber] = matchKey;
+  });
+
+  const mappedKeys = Object.values(colIndexToKey);
+  if (!mappedKeys.includes("recipientName") || !mappedKeys.includes("amount")) {
+    return res.status(400).json({
+      message: 'This doesn\'t look like an expense sheet — use "Export" first to get the correct column headers, then import that file.',
+    });
+  }
+
+  const existingTxnIds = new Set(
+    (
+      await Expense.find({ createdBy: req.user._id, transactionId: { $ne: "" } })
+        .select("transactionId")
+        .lean()
+    ).map((e) => e.transactionId)
+  );
+
+  const toInsert = [];
+  const skipped = [];
+  const recipientNames = new Set();
+  const MODES = ["PhonePe", "Bank Transfer", "Cash", "Other"];
+
+  for (let rowNumber = 2; rowNumber <= sheet.rowCount; rowNumber++) {
+    const row = sheet.getRow(rowNumber);
+    const raw = {};
+    row.eachCell({ includeEmpty: false }, (cell, colNumber) => {
+      const key = colIndexToKey[colNumber];
+      if (key) raw[key] = cell.value;
+    });
+
+    const recipientName = String(raw.recipientName ?? "").trim();
+    // Blank rows and the "TOTAL" summary row the export adds are silently
+    // skipped — they're not import errors, just not data rows.
+    if (!recipientName || recipientName.toUpperCase() === "TOTAL") continue;
+
+    const amount = Number(raw.amount);
+    if (!amount || amount <= 0) {
+      skipped.push({ row: rowNumber, recipientName, reason: "Missing or invalid amount" });
+      continue;
+    }
+
+    const transactionId = String(raw.transactionId ?? "").trim();
+    if (transactionId && existingTxnIds.has(transactionId)) {
+      skipped.push({ row: rowNumber, recipientName, reason: "Already imported earlier (same Transaction ID)" });
+      continue;
+    }
+
+    const date = parseImportDate(raw.date) || new Date();
+
+    const mode = MODES.includes(raw.mode) ? raw.mode : "Cash";
+
+    toInsert.push({
+      recipientName,
+      amount,
+      transactionId,
+      date,
+      reason: String(raw.reason ?? "").trim(),
+      description: String(raw.description ?? ""),
+      remarks: String(raw.remarks ?? ""),
+      mode,
+      paidByOther: mode === "Other" ? String(raw.paidByOther ?? "").trim() : "",
+      createdBy: req.user._id,
+    });
+
+    // Guards against two rows in the same file sharing a Transaction ID.
+    if (transactionId) existingTxnIds.add(transactionId);
+    recipientNames.add(recipientName);
+  }
+
+  if (!toInsert.length) {
+    return res.status(400).json({ message: "No new rows to import — everything was blank, invalid, or already imported.", skipped });
+  }
+
+  const created = await Expense.insertMany(toInsert);
+
+  await Promise.all([...recipientNames].map((name) => upsertRecipient(name, req.user._id)));
+
+  return res.status(201).json({
+    message: `${created.length} expense${created.length !== 1 ? "s" : ""} imported${skipped.length ? `, ${skipped.length} row${skipped.length !== 1 ? "s" : ""} skipped` : ""}.`,
+    imported: created.length,
+    skipped,
+  });
+});
+
+/*
+=============================================================
 DATE RANGE PDF REPORT
 =============================================================
 */
@@ -810,13 +995,19 @@ const reportPdf = asyncHandler(
           date: 1,
         });
 
-    const total =
-      expenses.reduce(
-        (sum, expense) =>
-          sum +
-          Number(expense.amount),
-        0
-      );
+    let total = 0;
+    let receivedOrClaimedTotal = 0;
+    let notClaimedTotal = 0;
+
+    expenses.forEach((expense) => {
+      const amount = Number(expense.amount) || 0;
+      total += amount;
+      if (expense.claimStatus === "Not Claimed") {
+        notClaimedTotal += amount;
+      } else {
+        receivedOrClaimedTotal += amount;
+      }
+    });
 
     const doc = new PDFDocument({
       margin: 40,
@@ -871,6 +1062,24 @@ const reportPdf = asyncHandler(
         {
           align: "center",
         }
+      );
+
+    doc.moveDown(0.5);
+
+    doc
+      .fontSize(10)
+      .fillColor("#15803D")
+      .text(
+        `Received / Claimed: Rs. ${receivedOrClaimedTotal.toLocaleString("en-IN")}`,
+        { align: "center" }
+      );
+
+    doc
+      .fontSize(10)
+      .fillColor("#B45309")
+      .text(
+        `Not Received / Not Claimed: Rs. ${notClaimedTotal.toLocaleString("en-IN")}`,
+        { align: "center" }
       );
 
     doc.moveDown(1);
@@ -1021,6 +1230,98 @@ const reportPdf = asyncHandler(
           width: 515,
         }
       );
+
+    doc
+      .fontSize(9.5)
+      .fillColor("#15803D")
+      .text(
+        `Received / Claimed: Rs. ${receivedOrClaimedTotal.toLocaleString("en-IN")}`,
+        40,
+        y + 30,
+        { align: "right", width: 515 }
+      );
+
+    doc
+      .fontSize(9.5)
+      .fillColor("#B45309")
+      .text(
+        `Not Received / Not Claimed: Rs. ${notClaimedTotal.toLocaleString("en-IN")}`,
+        40,
+        y + 45,
+        { align: "right", width: 515 }
+      );
+
+    /*
+    =============================================================
+    ATTACHED BILL / SLIP PHOTOS
+    =============================================================
+
+    One appendix section at the end of the report, each expense that
+    has bill photos gets its own heading (date/recipient/amount) so
+    a photo can be traced back to its row in the table above.
+    =============================================================
+    */
+
+    const photoRows = expenses.flatMap((expense) =>
+      (expense.billPhotos || []).map((photo) => ({ expense, photo }))
+    );
+
+    if (photoRows.length) {
+      doc.addPage();
+
+      doc
+        .fontSize(14)
+        .fillColor("#5B21B6")
+        .font("Helvetica-Bold")
+        .text("Attached Bill / Slip Photos", { align: "center" });
+
+      doc.moveDown(1);
+
+      const marginLeft = 40;
+      const imageSize = 130;
+      const detailsX = marginLeft + imageSize + 15;
+      const detailsWidth = 515 - imageSize - 15;
+      const rowGap = 12; // gap before the NEXT row — kept tight on purpose
+
+      for (const { expense, photo } of photoRows) {
+        if (doc.y + imageSize > 780) doc.addPage();
+
+        let buffer;
+        try {
+          buffer = await fetchImageBuffer(photo.url);
+        } catch {
+          // Couldn't fetch this photo — skip it, the rest of the report still finishes.
+          continue;
+        }
+
+        const rowTop = doc.y;
+
+        // Left: the photo itself.
+        doc.image(buffer, marginLeft, rowTop, { fit: [imageSize, imageSize] });
+
+        // Right: that expense's details, lined up beside the photo.
+        doc
+          .fontSize(10.5)
+          .fillColor("#222")
+          .font("Helvetica-Bold")
+          .text(expense.recipientName, detailsX, rowTop, { width: detailsWidth });
+
+        doc
+          .fontSize(9)
+          .fillColor("#555")
+          .font("Helvetica")
+          .text(`Date: ${new Date(expense.date).toLocaleDateString("en-IN")}`, detailsX, doc.y + 3, { width: detailsWidth })
+          .text(`Amount: Rs. ${Number(expense.amount).toLocaleString("en-IN")}`, detailsX, doc.y + 2, { width: detailsWidth });
+
+        if (expense.reason) {
+          doc.text(`Reason: ${expense.reason}`, detailsX, doc.y + 2, { width: detailsWidth });
+        }
+
+        // Next row starts right below the taller of the photo / details block.
+        doc.x = marginLeft;
+        doc.y = Math.max(rowTop + imageSize, doc.y) + rowGap;
+      }
+    }
 
     doc.end();
   }
@@ -1364,6 +1665,7 @@ module.exports = {
   deleteExpense,
   suggestRecipients,
   exportExcel,
+  importExcel,
   reportPdf,
   invoicePdf,
   updateClaimStatus,

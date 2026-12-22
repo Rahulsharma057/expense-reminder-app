@@ -16,6 +16,7 @@ import PaymentsRoundedIcon from "@mui/icons-material/PaymentsRounded";
 import GridOnIcon from "@mui/icons-material/GridOn";
 import PictureAsPdfIcon from "@mui/icons-material/PictureAsPdf";
 import PlaylistAddCheckIcon from "@mui/icons-material/PlaylistAddCheck";
+import UploadFileRoundedIcon from "@mui/icons-material/UploadFileRounded";
 
 import { toast } from "react-toastify";
 
@@ -23,6 +24,7 @@ import ProtectedRoute from "../../components/ProtectedRoute";
 import Navbar from "../../components/Navbar";
 import ExpenseCard from "../../components/ExpenseCard";
 import ExcelExportDialog from "../../components/ExcelExportDialog";
+import ExcelImportDialog from "../../components/ExcelImportDialog";
 import api from "../../lib/api";
 import { downloadBlobResponse } from "../../lib/download";
 
@@ -34,6 +36,8 @@ function ExpensesInner() {
 
   const [expenses, setExpenses] = useState([]);
   const [totalAmount, setTotalAmount] = useState(0);
+  const [receivedOrClaimedTotal, setReceivedOrClaimedTotal] = useState(0);
+  const [notClaimedTotal, setNotClaimedTotal] = useState(0);
   const [loading, setLoading] = useState(true);
 
   const [search, setSearch] = useState("");
@@ -43,6 +47,7 @@ function ExpensesInner() {
   const [totalPages, setTotalPages] = useState(1);
 
   const [excelDialogOpen, setExcelDialogOpen] = useState(false);
+  const [importDialogOpen, setImportDialogOpen] = useState(false);
   const [reportDownloading, setReportDownloading] = useState(false);
 
   const [selectMode, setSelectMode] = useState(false);
@@ -56,6 +61,8 @@ function ExpensesInner() {
       .then((res) => {
         setExpenses(res.data.expenses || []);
         setTotalAmount(res.data.totalAmount || 0);
+        setReceivedOrClaimedTotal(res.data.receivedOrClaimedTotal || 0);
+        setNotClaimedTotal(res.data.notClaimedTotal || 0);
         setTotalPages(res.data.pagination?.totalPages || 1);
         setPage(res.data.pagination?.page || 1);
       })
@@ -150,12 +157,26 @@ function ExpensesInner() {
                 <Typography sx={{ mt: 0.15, fontSize: { xs: 14, sm: 16 }, fontWeight: 800, color: "primary.light", whiteSpace: "nowrap" }}>₹{totalAmount.toLocaleString("en-IN")}</Typography>
               </Box>
 
+              <Box sx={{ minWidth: { xs: 0, sm: 125 }, px: { xs: 1.25, sm: 1.5 }, py: 0.9, borderRadius: 2, bgcolor: "rgba(74,222,128,0.12)", border: "1px solid", borderColor: "divider" }}>
+                <Typography sx={{ fontSize: 9.5, color: "text.secondary", fontWeight: 600, textTransform: "uppercase", letterSpacing: 0.4 }}>Received / Claimed</Typography>
+                <Typography sx={{ mt: 0.15, fontSize: { xs: 14, sm: 16 }, fontWeight: 800, color: "#15803D", whiteSpace: "nowrap" }}>₹{receivedOrClaimedTotal.toLocaleString("en-IN")}</Typography>
+              </Box>
+
+              <Box sx={{ minWidth: { xs: 0, sm: 125 }, px: { xs: 1.25, sm: 1.5 }, py: 0.9, borderRadius: 2, bgcolor: "rgba(251,146,60,0.14)", border: "1px solid", borderColor: "divider" }}>
+                <Typography sx={{ fontSize: 9.5, color: "text.secondary", fontWeight: 600, textTransform: "uppercase", letterSpacing: 0.4 }}>Not Claimed</Typography>
+                <Typography sx={{ mt: 0.15, fontSize: { xs: 14, sm: 16 }, fontWeight: 800, color: "#B45309", whiteSpace: "nowrap" }}>₹{notClaimedTotal.toLocaleString("en-IN")}</Typography>
+              </Box>
+
               <Button variant={selectMode ? "contained" : "outlined"} size="small" startIcon={<PlaylistAddCheckIcon />} onClick={toggleSelectMode} sx={{ textTransform: "none", borderRadius: 2, whiteSpace: "nowrap" }}>
                 {selectMode ? "Cancel Select" : "Select"}
               </Button>
 
               <Button variant="outlined" size="small" startIcon={<GridOnIcon />} onClick={() => setExcelDialogOpen(true)} sx={{ textTransform: "none", borderRadius: 2, whiteSpace: "nowrap" }}>
-                Excel
+                Export Excel
+              </Button>
+
+              <Button variant="outlined" size="small" startIcon={<UploadFileRoundedIcon />} onClick={() => setImportDialogOpen(true)} sx={{ textTransform: "none", borderRadius: 2, whiteSpace: "nowrap" }}>
+                Import Excel
               </Button>
 
               <Button variant="outlined" size="small" startIcon={reportDownloading ? <CircularProgress size={14} /> : <PictureAsPdfIcon />} onClick={handleReportDownload} disabled={reportDownloading} sx={{ textTransform: "none", borderRadius: 2, whiteSpace: "nowrap" }}>
@@ -283,6 +304,7 @@ function ExpensesInner() {
       </Container>
 
       <ExcelExportDialog open={excelDialogOpen} onClose={() => setExcelDialogOpen(false)} />
+      <ExcelImportDialog open={importDialogOpen} onClose={() => setImportDialogOpen(false)} onImported={() => load(1)} />
     </Box>
   );
 }

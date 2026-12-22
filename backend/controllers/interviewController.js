@@ -182,7 +182,7 @@ const updateInterview = async (req, res) => {
     const interview = await Interview.findById(id);
     if (!interview) return res.status(404).json({ message: "Interview not found" });
 
-    const { scheduledAt, durationMinutes, mode, location, interviewers, status, round, roundNumber } = req.body;
+    const { scheduledAt, durationMinutes, mode, location, interviewers, status, round, roundNumber, marks, remark } = req.body;
 
     const wasRescheduled = scheduledAt && new Date(scheduledAt).getTime() !== interview.scheduledAt.getTime();
 
@@ -213,6 +213,15 @@ const updateInterview = async (req, res) => {
     if (["scheduled", "completed", "cancelled", "rescheduled", "no-show"].includes(status)) {
       interview.status = status;
     }
+
+    if (marks !== undefined && marks !== null && marks !== "") {
+      const parsedMarks = Number(marks);
+      if (Number.isNaN(parsedMarks) || parsedMarks < 0 || parsedMarks > 100) {
+        return res.status(400).json({ message: "Marks must be between 0 and 100" });
+      }
+      interview.marks = parsedMarks;
+    }
+    if (typeof remark === "string") interview.remark = remark.trim();
 
     await interview.save();
 

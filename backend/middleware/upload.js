@@ -101,6 +101,21 @@ const uploadAssetPhotos = multer({
   },
 });
 
+// --- new: expense bulk-import Excel file — kept in memory only (never
+// goes to Cloudinary), the controller reads the buffer and discards it. ---
+const uploadExcel = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024 }, // 10MB
+  fileFilter: (req, file, cb) => {
+    const okExt = /\.xlsx$/i.test(file.originalname || "");
+    const okMime = file.mimetype === "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    if (!okExt && !okMime) {
+      return cb(new Error("Please upload a .xlsx Excel file."));
+    }
+    cb(null, true);
+  },
+});
+
 // Default export stays the bills uploader (unchanged for existing callers).
 // The rest are attached as named properties for their respective routes.
 module.exports = upload;
@@ -108,3 +123,4 @@ module.exports.uploadTaskPhoto = uploadTaskPhoto;
 module.exports.uploadPaymentScreenshot = uploadPaymentScreenshot;
 module.exports.uploadEmployeePhoto = uploadEmployeePhoto;
 module.exports.uploadAssetPhotos = uploadAssetPhotos;
+module.exports.uploadExcel = uploadExcel;

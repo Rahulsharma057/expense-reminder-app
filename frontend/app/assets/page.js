@@ -107,7 +107,7 @@ function AssetsInner() {
 
         <Grid container spacing={{ xs: 1, sm: 1.25 }} sx={{ mb: 1.75 }}>
           <Grid item xs={6} sm={3}>
-            <StatCard icon={<LaptopMacRoundedIcon />} label="Currently Issued" value={summary?.currentlyIssued ?? 0} color="#60A5FA" bg="rgba(96,165,250,0.15)" />
+            <StatCard icon={<LaptopMacRoundedIcon />} label="Currently Issued (tap to see who)" value={summary?.currentlyIssued ?? 0} color="#60A5FA" bg="rgba(96,165,250,0.15)" onClick={() => router.push("/assets/pending")} />
           </Grid>
           <Grid item xs={6} sm={3}>
             <StatCard icon={<LaptopMacRoundedIcon />} label="Returned (total)" value={summary?.returned ?? 0} color="#4ADE80" bg="rgba(74,222,128,0.15)" />

@@ -45,6 +45,7 @@ import ShoppingCartRoundedIcon from "@mui/icons-material/ShoppingCartRounded";
 import WorkOutlineRoundedIcon from "@mui/icons-material/WorkOutlineRounded";
 import BadgeRoundedIcon from "@mui/icons-material/BadgeRounded";
 import LaptopMacRoundedIcon from "@mui/icons-material/LaptopMacRounded";
+import AssignmentReturnRoundedIcon from "@mui/icons-material/AssignmentReturnRounded";
 import CelebrationRoundedIcon from "@mui/icons-material/CelebrationRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
@@ -126,6 +127,7 @@ const NAV_GROUPS = [
     items: [
       { label: "Employees", href: "/employees", icon: <BadgeRoundedIcon /> },
       { label: "Company Assets", href: "/assets", icon: <LaptopMacRoundedIcon /> },
+      { label: "Pending Returns", href: "/assets/pending", icon: <AssignmentReturnRoundedIcon /> },
     ],
   },
 ];
