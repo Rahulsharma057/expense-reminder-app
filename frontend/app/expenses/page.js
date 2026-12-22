@@ -18,6 +18,7 @@ import PictureAsPdfIcon from "@mui/icons-material/PictureAsPdf";
 import PlaylistAddCheckIcon from "@mui/icons-material/PlaylistAddCheck";
 import UploadFileRoundedIcon from "@mui/icons-material/UploadFileRounded";
 import PlaylistAddRoundedIcon from "@mui/icons-material/PlaylistAddRounded";
+import AccountBalanceWalletRoundedIcon from "@mui/icons-material/AccountBalanceWalletRounded";
 
 import { toast } from "react-toastify";
 
@@ -27,6 +28,7 @@ import ExpenseCard from "../../components/ExpenseCard";
 import ExcelExportDialog from "../../components/ExcelExportDialog";
 import ExcelImportDialog from "../../components/ExcelImportDialog";
 import BulkAddExpensesDialog from "../../components/BulkAddExpensesDialog";
+import CompanyAdvanceDialog from "../../components/CompanyAdvanceDialog";
 import api from "../../lib/api";
 import { downloadBlobResponse } from "../../lib/download";
 
@@ -51,6 +53,8 @@ function ExpensesInner() {
   const [excelDialogOpen, setExcelDialogOpen] = useState(false);
   const [importDialogOpen, setImportDialogOpen] = useState(false);
   const [bulkAddOpen, setBulkAddOpen] = useState(false);
+  const [advanceDialogOpen, setAdvanceDialogOpen] = useState(false);
+  const [advanceBalance, setAdvanceBalance] = useState(0);
   const [reportDownloading, setReportDownloading] = useState(false);
 
   const [selectMode, setSelectMode] = useState(false);
@@ -78,10 +82,17 @@ function ExpensesInner() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search, mode]);
 
+  const loadAdvanceBalance = () => {
+    api.get("/advances/summary").then((res) => setAdvanceBalance(res.data?.balance ?? 0)).catch(() => {});
+  };
+
+  useEffect(() => { loadAdvanceBalance(); }, []);
+
   const handleDelete = async (expense) => {
     if (!window.confirm(`Delete the ₹${expense.amount} entry for ${expense.recipientName}?`)) return;
     await api.delete(`/expenses/${expense._id}`);
     load(page);
+    loadAdvanceBalance();
   };
 
   const clearFilters = () => {
@@ -238,6 +249,21 @@ function ExpensesInner() {
       <Button
         variant="outlined"
         size="small"
+        startIcon={<AccountBalanceWalletRoundedIcon />}
+        onClick={() => setAdvanceDialogOpen(true)}
+        sx={{
+          textTransform: "none",
+          fontSize: 11.5,
+          minHeight: 30,
+          borderRadius: 1.5,
+          whiteSpace: "nowrap",
+        }}
+      >
+        Company Advance
+      </Button>
+      <Button
+        variant="outlined"
+        size="small"
         startIcon={<GridOnIcon />}
         onClick={() => setExcelDialogOpen(true)}
         sx={{
@@ -324,7 +350,7 @@ function ExpensesInner() {
   <Box
     sx={{
       display: "grid",
-      gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+      gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
       gap: 1,
     }}
   >
@@ -344,9 +370,17 @@ function ExpensesInner() {
         amount: notClaimedTotal,
         color: "#B45309",
       },
+      {
+        label: advanceBalance < 0 ? "Advance (in minus)" : "Advance Balance",
+        amount: Math.abs(advanceBalance),
+        negative: advanceBalance < 0,
+        color: advanceBalance < 0 ? "#B42318" : "#2563EB",
+        onClick: () => setAdvanceDialogOpen(true),
+      },
     ].map((item) => (
       <Box
         key={item.label}
+        onClick={item.onClick}
         sx={{
           minWidth: 0,
           px: { xs: 0.8, sm: 1.25 },
@@ -354,6 +388,8 @@ function ExpensesInner() {
           border: "1px solid",
           borderColor: "divider",
           borderRadius: 1.75,
+          cursor: item.onClick ? "pointer" : "default",
+          "&:hover": item.onClick ? { borderColor: "primary.main" } : undefined,
         }}
       >
         <Typography
@@ -378,7 +414,7 @@ function ExpensesInner() {
             whiteSpace: "nowrap",
           }}
         >
-          ₹{item.amount.toLocaleString("en-IN")}
+          {item.negative ? "−" : ""}₹{item.amount.toLocaleString("en-IN")}
         </Typography>
       </Box>
     ))}
@@ -491,8 +527,9 @@ function ExpensesInner() {
       </Container>
 
       <ExcelExportDialog open={excelDialogOpen} onClose={() => setExcelDialogOpen(false)} />
-      <ExcelImportDialog open={importDialogOpen} onClose={() => setImportDialogOpen(false)} onImported={() => load(1)} />
-      <BulkAddExpensesDialog open={bulkAddOpen} onClose={() => setBulkAddOpen(false)} onSaved={() => load(1)} />
+      <ExcelImportDialog open={importDialogOpen} onClose={() => setImportDialogOpen(false)} onImported={() => { load(1); loadAdvanceBalance(); }} />
+      <BulkAddExpensesDialog open={bulkAddOpen} onClose={() => setBulkAddOpen(false)} onSaved={() => { load(1); loadAdvanceBalance(); }} />
+      <CompanyAdvanceDialog open={advanceDialogOpen} onClose={() => setAdvanceDialogOpen(false)} onChanged={loadAdvanceBalance} />
     </Box>
   );
 }

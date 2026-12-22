@@ -12,6 +12,7 @@ const { initSocket } = require("./utils/socket");
 const authRoutes = require("./routes/authRoutes");
 const userRoutes = require("./routes/userRoutes");
 const expenseRoutes = require("./routes/expenseRoutes");
+const advanceRoutes = require("./routes/advanceRoutes");
 const reminderRoutes = require("./routes/reminderRoutes");
 const pushRoutes = require("./routes/pushRoutes");
 const dashboardRoutes = require("./routes/dashboardRoutes");
@@ -185,6 +186,7 @@ app.use("/api/auth", authRoutes);
 app.use("/api/users", userRoutes);
 
 app.use("/api/expenses", expenseRoutes);
+app.use("/api/advances", advanceRoutes);
 
 app.use("/api/reminders", reminderRoutes);
 
