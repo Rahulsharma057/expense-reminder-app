@@ -17,6 +17,7 @@ import GridOnIcon from "@mui/icons-material/GridOn";
 import PictureAsPdfIcon from "@mui/icons-material/PictureAsPdf";
 import PlaylistAddCheckIcon from "@mui/icons-material/PlaylistAddCheck";
 import UploadFileRoundedIcon from "@mui/icons-material/UploadFileRounded";
+import PlaylistAddRoundedIcon from "@mui/icons-material/PlaylistAddRounded";
 
 import { toast } from "react-toastify";
 
@@ -25,6 +26,7 @@ import Navbar from "../../components/Navbar";
 import ExpenseCard from "../../components/ExpenseCard";
 import ExcelExportDialog from "../../components/ExcelExportDialog";
 import ExcelImportDialog from "../../components/ExcelImportDialog";
+import BulkAddExpensesDialog from "../../components/BulkAddExpensesDialog";
 import api from "../../lib/api";
 import { downloadBlobResponse } from "../../lib/download";
 
@@ -48,6 +50,7 @@ function ExpensesInner() {
 
   const [excelDialogOpen, setExcelDialogOpen] = useState(false);
   const [importDialogOpen, setImportDialogOpen] = useState(false);
+  const [bulkAddOpen, setBulkAddOpen] = useState(false);
   const [reportDownloading, setReportDownloading] = useState(false);
 
   const [selectMode, setSelectMode] = useState(false);
@@ -137,67 +140,251 @@ function ExpensesInner() {
 
       <Container maxWidth="lg" sx={{ py: { xs: 2, sm: 2.5, md: 3 }, px: { xs: 1.5, sm: 2, md: 3 } }}>
         {/* PAGE HEADER */}
-        <Paper elevation={0} sx={{ p: { xs: 1.75, sm: 2.25, md: 2.5 }, mb: 2, borderRadius: { xs: 2.5, sm: 3 }, border: "1px solid", borderColor: "divider", bgcolor: "background.paper" }}>
-          <Stack direction={{ xs: "column", sm: "row" }} justifyContent="space-between" alignItems={{ xs: "stretch", sm: "center" }} spacing={{ xs: 1.75, sm: 2 }}>
-            <Box sx={{ minWidth: 0 }}>
-              <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 0.5 }}>
-                <Box sx={{ width: 38, height: 38, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", borderRadius: 2, background: "linear-gradient(135deg, #8B5CF6, #6D28D9)", color: "#FFFFFF" }}>
-                  <ReceiptLongRoundedIcon fontSize="small" />
-                </Box>
-                <Box sx={{ minWidth: 0 }}>
-                  <Typography sx={{ fontSize: { xs: 20, sm: 22, md: 24 }, lineHeight: 1.2, fontWeight: 800, color: "text.primary", whiteSpace: "nowrap" }}>Expenses</Typography>
-                  <Typography sx={{ mt: 0.25, fontSize: { xs: 11.5, sm: 12.5 }, color: "text.secondary" }}>Track and manage your expenses</Typography>
-                </Box>
-              </Stack>
-            </Box>
+       
+<Paper
+  elevation={0}
+  sx={{
+    p: { xs: 1.25, sm: 1.5 },
+    mb: 1.5,
+    borderRadius: 2.5,
+    border: "1px solid",
+    borderColor: "divider",
+    bgcolor: "background.paper",
+  }}
+>
+  {/* Header + Actions */}
+  <Stack
+    direction={{ xs: "column", md: "row" }}
+    alignItems={{ xs: "stretch", md: "center" }}
+    justifyContent="space-between"
+    spacing={1.25}
+    sx={{ mb: 1.5 }}
+  >
+    {/* Heading - Left */}
+    <Stack
+      direction="row"
+      alignItems="center"
+      spacing={1}
+      sx={{ flexShrink: 0 }}
+    >
+      <Box
+        sx={{
+          width: 34,
+          height: 34,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          borderRadius: 1.75,
+          background: "linear-gradient(135deg, #8B5CF6, #6D28D9)",
+          color: "#fff",
+          flexShrink: 0,
+        }}
+      >
+        <ReceiptLongRoundedIcon sx={{ fontSize: 19 }} />
+      </Box>
 
-            <Stack direction="row" alignItems="center" justifyContent={{ xs: "space-between", sm: "flex-end" }} spacing={1} flexWrap="wrap" useFlexGap>
-              <Box sx={{ minWidth: { xs: 0, sm: 125 }, px: { xs: 1.25, sm: 1.5 }, py: 0.9, borderRadius: 2, bgcolor: "rgba(139,92,246,0.12)", border: "1px solid", borderColor: "divider" }}>
-                <Typography sx={{ fontSize: 9.5, color: "text.secondary", fontWeight: 600, textTransform: "uppercase", letterSpacing: 0.4 }}>Total shown</Typography>
-                <Typography sx={{ mt: 0.15, fontSize: { xs: 14, sm: 16 }, fontWeight: 800, color: "primary.light", whiteSpace: "nowrap" }}>₹{totalAmount.toLocaleString("en-IN")}</Typography>
-              </Box>
+      <Box>
+        <Typography
+          sx={{ fontSize: 18, fontWeight: 800, lineHeight: 1.2 }}
+        >
+          Expenses
+        </Typography>
 
-              <Box sx={{ minWidth: { xs: 0, sm: 125 }, px: { xs: 1.25, sm: 1.5 }, py: 0.9, borderRadius: 2, bgcolor: "rgba(74,222,128,0.12)", border: "1px solid", borderColor: "divider" }}>
-                <Typography sx={{ fontSize: 9.5, color: "text.secondary", fontWeight: 600, textTransform: "uppercase", letterSpacing: 0.4 }}>Received / Claimed</Typography>
-                <Typography sx={{ mt: 0.15, fontSize: { xs: 14, sm: 16 }, fontWeight: 800, color: "#15803D", whiteSpace: "nowrap" }}>₹{receivedOrClaimedTotal.toLocaleString("en-IN")}</Typography>
-              </Box>
+        <Typography sx={{ fontSize: 10.5, color: "text.secondary" }}>
+          Track and manage your expenses
+        </Typography>
+      </Box>
+    </Stack>
 
-              <Box sx={{ minWidth: { xs: 0, sm: 125 }, px: { xs: 1.25, sm: 1.5 }, py: 0.9, borderRadius: 2, bgcolor: "rgba(251,146,60,0.14)", border: "1px solid", borderColor: "divider" }}>
-                <Typography sx={{ fontSize: 9.5, color: "text.secondary", fontWeight: 600, textTransform: "uppercase", letterSpacing: 0.4 }}>Not Claimed</Typography>
-                <Typography sx={{ mt: 0.15, fontSize: { xs: 14, sm: 16 }, fontWeight: 800, color: "#B45309", whiteSpace: "nowrap" }}>₹{notClaimedTotal.toLocaleString("en-IN")}</Typography>
-              </Box>
+    {/* Action Buttons - Center */}
+    <Stack
+      direction="row"
+      alignItems="center"
+      justifyContent={{ xs: "flex-start", md: "center" }}
+      flexWrap="wrap"
+      gap={0.75}
+      sx={{ flex: 1, minWidth: 0 }}
+    >
+      <Button
+        variant={selectMode ? "contained" : "outlined"}
+        size="small"
+        startIcon={<PlaylistAddCheckIcon />}
+        onClick={toggleSelectMode}
+        sx={{
+          textTransform: "none",
+          fontSize: 11.5,
+          minHeight: 30,
+          borderRadius: 1.5,
+          whiteSpace: "nowrap",
+        }}
+      >
+        {selectMode ? "Cancel Select" : "Select"}
+      </Button>
+   <Button
+        variant="outlined"
+        size="small"
+        startIcon={<PlaylistAddRoundedIcon />}
+        onClick={() => setBulkAddOpen(true)}
+        sx={{
+          textTransform: "none",
+          fontSize: 11.5,
+          minHeight: 30,
+          borderRadius: 1.5,
+          whiteSpace: "nowrap",
+        }}
+      >
+        Add Multiple
+      </Button>
+      <Button
+        variant="outlined"
+        size="small"
+        startIcon={<GridOnIcon />}
+        onClick={() => setExcelDialogOpen(true)}
+        sx={{
+          textTransform: "none",
+          fontSize: 11.5,
+          minHeight: 30,
+          borderRadius: 1.5,
+          whiteSpace: "nowrap",
+        }}
+      >
+        Export Excel
+      </Button>
 
-              <Button variant={selectMode ? "contained" : "outlined"} size="small" startIcon={<PlaylistAddCheckIcon />} onClick={toggleSelectMode} sx={{ textTransform: "none", borderRadius: 2, whiteSpace: "nowrap" }}>
-                {selectMode ? "Cancel Select" : "Select"}
-              </Button>
+      <Button
+        variant="outlined"
+        size="small"
+        startIcon={<UploadFileRoundedIcon />}
+        onClick={() => setImportDialogOpen(true)}
+        sx={{
+          textTransform: "none",
+          fontSize: 11.5,
+          minHeight: 30,
+          borderRadius: 1.5,
+          whiteSpace: "nowrap",
+        }}
+      >
+        Import Excel
+      </Button>
 
-              <Button variant="outlined" size="small" startIcon={<GridOnIcon />} onClick={() => setExcelDialogOpen(true)} sx={{ textTransform: "none", borderRadius: 2, whiteSpace: "nowrap" }}>
-                Export Excel
-              </Button>
+   
 
-              <Button variant="outlined" size="small" startIcon={<UploadFileRoundedIcon />} onClick={() => setImportDialogOpen(true)} sx={{ textTransform: "none", borderRadius: 2, whiteSpace: "nowrap" }}>
-                Import Excel
-              </Button>
+      <Button
+        variant="outlined"
+        size="small"
+        startIcon={
+          reportDownloading ? (
+            <CircularProgress size={13} />
+          ) : (
+            <PictureAsPdfIcon />
+          )
+        }
+        onClick={handleReportDownload}
+        disabled={reportDownloading}
+        sx={{
+          textTransform: "none",
+          fontSize: 11.5,
+          minHeight: 30,
+          borderRadius: 1.5,
+          whiteSpace: "nowrap",
+        }}
+      >
+        Report PDF
+      </Button>
+    </Stack>
 
-              <Button variant="outlined" size="small" startIcon={reportDownloading ? <CircularProgress size={14} /> : <PictureAsPdfIcon />} onClick={handleReportDownload} disabled={reportDownloading} sx={{ textTransform: "none", borderRadius: 2, whiteSpace: "nowrap" }}>
-                Report PDF
-              </Button>
+    {/* Add Expense - Right */}
+    <Button
+      variant="contained"
+      size="small"
+      startIcon={<AddCircleIcon sx={{ fontSize: "17px !important" }} />}
+      onClick={() => router.push("/expenses/new")}
+      sx={{
+        height: 34,
+        px: 1.5,
+        borderRadius: 1.75,
+        textTransform: "none",
+        fontSize: 12,
+        fontWeight: 700,
+        flexShrink: 0,
+        whiteSpace: "nowrap",
+        background: "linear-gradient(135deg, #8B5CF6, #6D28D9)",
+        boxShadow: "none",
+        "&:hover": {
+          background: "linear-gradient(135deg, #7C3AED, #5B21B6)",
+          boxShadow: "none",
+        },
+      }}
+    >
+      Add Expense
+    </Button>
+  </Stack>
 
-              <Button
-                variant="contained"
-                startIcon={<AddCircleIcon sx={{ fontSize: "20px !important" }} />}
-                onClick={() => router.push("/expenses/new")}
-                sx={{
-                  minHeight: { xs: 43, sm: 46 }, px: { xs: 1.75, sm: 2.25 }, borderRadius: 2.25, textTransform: "none",
-                  fontWeight: 700, fontSize: { xs: 13, sm: 14 }, whiteSpace: "nowrap",
-                  background: "linear-gradient(135deg, #8B5CF6 0%, #6D28D9 100%)",
-                }}
-              >
-                Add Expense
-              </Button>
-            </Stack>
-          </Stack>
-        </Paper>
+  {/* Summary Cards */}
+  <Box
+    sx={{
+      display: "grid",
+      gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+      gap: 1,
+    }}
+  >
+    {[
+      {
+        label: "Total Shown",
+        amount: totalAmount,
+        color: "#7C3AED",
+      },
+      {
+        label: "Received / Claimed",
+        amount: receivedOrClaimedTotal,
+        color: "#15803D",
+      },
+      {
+        label: "Not Claimed",
+        amount: notClaimedTotal,
+        color: "#B45309",
+      },
+    ].map((item) => (
+      <Box
+        key={item.label}
+        sx={{
+          minWidth: 0,
+          px: { xs: 0.8, sm: 1.25 },
+          py: 0.9,
+          border: "1px solid",
+          borderColor: "divider",
+          borderRadius: 1.75,
+        }}
+      >
+        <Typography
+          sx={{
+            fontSize: { xs: 9, sm: 10 },
+            fontWeight: 600,
+            color: "text.secondary",
+            whiteSpace: "nowrap",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+          }}
+        >
+          {item.label}
+        </Typography>
+
+        <Typography
+          sx={{
+            mt: 0.25,
+            fontSize: { xs: 13, sm: 15 },
+            fontWeight: 800,
+            color: item.color,
+            whiteSpace: "nowrap",
+          }}
+        >
+          ₹{item.amount.toLocaleString("en-IN")}
+        </Typography>
+      </Box>
+    ))}
+  </Box>
+</Paper>
+
 
         {/* BULK SELECT BAR */}
         {selectMode && (
@@ -305,6 +492,7 @@ function ExpensesInner() {
 
       <ExcelExportDialog open={excelDialogOpen} onClose={() => setExcelDialogOpen(false)} />
       <ExcelImportDialog open={importDialogOpen} onClose={() => setImportDialogOpen(false)} onImported={() => load(1)} />
+      <BulkAddExpensesDialog open={bulkAddOpen} onClose={() => setBulkAddOpen(false)} onSaved={() => load(1)} />
     </Box>
   );
 }

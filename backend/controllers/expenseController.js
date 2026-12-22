@@ -147,6 +147,107 @@ const createExpense = asyncHandler(async (req, res) => {
 
 /*
 =============================================================
+BULK CREATE (quick multi-row entry, with optional photos)
+=============================================================
+
+Table/spreadsheet-style "add several expenses at once" screen on the
+frontend sends one multipart request: a JSON string of the row data
+(`expensesData`), plus zero or more photo files per row, named
+"row_<index>_photo" so each file can be matched back to its row.
+Each row is validated independently; a row with both fields blank
+(an unused extra row left in the table) is silently skipped rather
+than treated as an error.
+=============================================================
+*/
+
+const MODES_ENUM = ["PhonePe", "Bank Transfer", "Cash", "Other"];
+
+const bulkCreateExpenses = asyncHandler(async (req, res) => {
+  let rows;
+  try {
+    rows = JSON.parse(req.body.expensesData || "[]");
+  } catch {
+    return res.status(400).json({ message: "Could not read the submitted rows." });
+  }
+
+  if (!Array.isArray(rows) || !rows.length) {
+    return res.status(400).json({ message: "No expense rows to save." });
+  }
+
+  // Group uploaded files by the row they belong to.
+  const filesByRow = {};
+  (req.files || []).forEach((file) => {
+    const match = file.fieldname.match(/^row_(\d+)_photo$/);
+    if (!match) return;
+    const index = Number(match[1]);
+    if (!filesByRow[index]) filesByRow[index] = [];
+    filesByRow[index].push(file);
+  });
+
+  const toInsert = [];
+  const errors = [];
+  const recipientNames = new Set();
+
+  rows.forEach((row, index) => {
+    const recipientName = String(row?.recipientName ?? "").trim();
+    const amount = Number(row?.amount);
+    const rowFiles = filesByRow[index] || [];
+
+    if (!recipientName && !row?.amount) return; // fully blank row — not an error
+
+    if (!recipientName) {
+      errors.push({ row: index + 1, reason: "Recipient name is required" });
+      return;
+    }
+
+    if (!amount || amount <= 0) {
+      errors.push({ row: index + 1, recipientName, reason: "Enter a valid amount" });
+      return;
+    }
+
+    if (rowFiles.length > MAX_PHOTOS) {
+      errors.push({ row: index + 1, recipientName, reason: `You can attach at most ${MAX_PHOTOS} photos per row` });
+      return;
+    }
+
+    const mode = MODES_ENUM.includes(row?.mode) ? row.mode : "Cash";
+    const parsedDate = row?.date ? new Date(row.date) : new Date();
+    const date = Number.isNaN(parsedDate.getTime()) ? new Date() : parsedDate;
+
+    toInsert.push({
+      recipientName,
+      amount,
+      transactionId: String(row?.transactionId ?? "").trim(),
+      date,
+      reason: String(row?.reason ?? "").trim(),
+      description: "",
+      remarks: "",
+      mode,
+      paidByOther: mode === "Other" ? String(row?.paidByOther ?? "").trim() : "",
+      billPhotos: rowFiles.map((file) => ({ url: file.path, publicId: file.filename })),
+      createdBy: req.user._id,
+    });
+
+    recipientNames.add(recipientName);
+  });
+
+  if (!toInsert.length) {
+    return res.status(400).json({ message: "No valid rows to save.", errors });
+  }
+
+  const created = await Expense.insertMany(toInsert);
+
+  await Promise.all([...recipientNames].map((name) => upsertRecipient(name, req.user._id)));
+
+  return res.status(201).json({
+    message: `${created.length} expense${created.length !== 1 ? "s" : ""} saved${errors.length ? `, ${errors.length} row${errors.length !== 1 ? "s" : ""} skipped` : ""}.`,
+    created: created.length,
+    errors,
+  });
+});
+
+/*
+=============================================================
 LIST EXPENSES
 =============================================================
 
@@ -1659,6 +1760,7 @@ EXPORTS
 
 module.exports = {
   createExpense,
+  bulkCreateExpenses,
   listExpenses,
   getExpense,
   updateExpense,

@@ -1,7 +1,7 @@
 const express = require("express");
 const router = express.Router();
 const {
-  createExpense, listExpenses, getExpense, updateExpense, deleteExpense, suggestRecipients,
+  createExpense, bulkCreateExpenses, listExpenses, getExpense, updateExpense, deleteExpense, suggestRecipients,
   exportExcel, importExcel, reportPdf, invoicePdf, updateClaimStatus, bulkUpdateClaimStatus,
 } = require("../controllers/expenseController");
 const { protect } = require("../middleware/auth");
@@ -18,6 +18,7 @@ router.patch("/bulk/claim", bulkUpdateClaimStatus); // "/:id/claim" se PEHLE, wa
 
 router.get("/", listExpenses);
 router.post("/", upload.array("billPhotos", 5), createExpense);
+router.post("/bulk", upload.any(), bulkCreateExpenses);
 
 router.get("/:id/invoice", invoicePdf);
 router.patch("/:id/claim", updateClaimStatus);
