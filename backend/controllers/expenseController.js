@@ -905,22 +905,24 @@ const exportExcel = asyncHandler(
 
 /*
 =============================================================
-EXCEL IMPORT (bulk upload)
+EXCEL IMPORT — PREVIEW (bulk upload, step 1 of 2)
 =============================================================
 
 Takes the same file the "Export" button produces (same column
 headers), so the workflow is: export once to get the format,
-add new rows below the existing ones (or in a fresh copy),
-then import.
+add new rows below the existing ones (or in a fresh copy), then
+import. This step ONLY parses and validates the file — it never
+writes to the database. The frontend shows the parsed rows back
+to the user in a confirmation dialog (with a chance to attach a
+bill/screenshot photo to each row) before anything is saved; the
+actual save happens through the same endpoint as "Add Multiple"
+(POST /expenses/bulk), so a confirmed row and a manually-typed
+bulk row are handled identically from that point on.
 
-IMPORTANT — existing expenses are never touched:
-  - This only ever INSERTS new Expense documents. It never
-    updates or deletes anything already in the database.
-  - Rows whose "Transaction ID" matches an expense the user
-    already has are skipped (not re-inserted), so re-importing
-    the same exported file twice doesn't create duplicates.
-    Rows with no Transaction ID (cash, etc.) can't be deduped
-    this way and will always be added as new rows.
+Rows whose "Transaction ID" matches an expense the user already
+has are left out of the preview (not just skipped silently later),
+so re-importing the same exported file twice doesn't surface
+duplicates to confirm in the first place.
 =============================================================
 */
 
@@ -952,7 +954,7 @@ const parseImportDate = (raw) => {
   return Number.isNaN(fallback.getTime()) ? null : fallback;
 };
 
-const importExcel = asyncHandler(async (req, res) => {
+const previewExcelImport = asyncHandler(async (req, res) => {
   if (!req.file) {
     return res.status(400).json({ message: "Please attach an Excel (.xlsx) file." });
   }
@@ -989,9 +991,8 @@ const importExcel = asyncHandler(async (req, res) => {
     ).map((e) => e.transactionId)
   );
 
-  const toInsert = [];
+  const rows = [];
   const skipped = [];
-  const recipientNames = new Set();
   const MODES = ["PhonePe", "Bank Transfer", "Cash", "Other"];
 
   for (let rowNumber = 2; rowNumber <= sheet.rowCount; rowNumber++) {
@@ -1023,35 +1024,29 @@ const importExcel = asyncHandler(async (req, res) => {
 
     const mode = MODES.includes(raw.mode) ? raw.mode : "Cash";
 
-    toInsert.push({
+    rows.push({
       recipientName,
       amount,
       transactionId,
-      date,
+      date: date.toISOString(),
       reason: String(raw.reason ?? "").trim(),
       description: String(raw.description ?? ""),
       remarks: String(raw.remarks ?? ""),
       mode,
       paidByOther: mode === "Other" ? String(raw.paidByOther ?? "").trim() : "",
-      createdBy: req.user._id,
     });
 
     // Guards against two rows in the same file sharing a Transaction ID.
     if (transactionId) existingTxnIds.add(transactionId);
-    recipientNames.add(recipientName);
   }
 
-  if (!toInsert.length) {
+  if (!rows.length) {
     return res.status(400).json({ message: "No new rows to import — everything was blank, invalid, or already imported.", skipped });
   }
 
-  const created = await Expense.insertMany(toInsert);
-
-  await Promise.all([...recipientNames].map((name) => upsertRecipient(name, req.user._id)));
-
-  return res.status(201).json({
-    message: `${created.length} expense${created.length !== 1 ? "s" : ""} imported${skipped.length ? `, ${skipped.length} row${skipped.length !== 1 ? "s" : ""} skipped` : ""}.`,
-    imported: created.length,
+  return res.json({
+    message: `${rows.length} row${rows.length !== 1 ? "s" : ""} ready to import${skipped.length ? `, ${skipped.length} row${skipped.length !== 1 ? "s" : ""} skipped` : ""}. Review below, attach bill photos if you have them, then confirm.`,
+    rows,
     skipped,
   });
 });
@@ -1767,7 +1762,7 @@ module.exports = {
   deleteExpense,
   suggestRecipients,
   exportExcel,
-  importExcel,
+  previewExcelImport,
   reportPdf,
   invoicePdf,
   updateClaimStatus,

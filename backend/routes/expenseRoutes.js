@@ -2,7 +2,7 @@ const express = require("express");
 const router = express.Router();
 const {
   createExpense, bulkCreateExpenses, listExpenses, getExpense, updateExpense, deleteExpense, suggestRecipients,
-  exportExcel, importExcel, reportPdf, invoicePdf, updateClaimStatus, bulkUpdateClaimStatus,
+  exportExcel, previewExcelImport, reportPdf, invoicePdf, updateClaimStatus, bulkUpdateClaimStatus,
 } = require("../controllers/expenseController");
 const { protect } = require("../middleware/auth");
 const upload = require("../middleware/upload");
@@ -12,7 +12,10 @@ router.use(protect);
 
 router.get("/suggestions/recipients", suggestRecipients);
 router.get("/export/excel", exportExcel);
-router.post("/import/excel", uploadExcel.single("file"), importExcel);
+// Step 1 of 2: parse the file and return the rows (no DB write). The
+// frontend shows them in a confirm dialog with per-row photo upload,
+// then POSTs the (possibly edited) rows to /expenses/bulk to actually save.
+router.post("/import/excel/preview", uploadExcel.single("file"), previewExcelImport);
 router.get("/report/pdf", reportPdf);
 router.patch("/bulk/claim", bulkUpdateClaimStatus); // "/:id/claim" se PEHLE, warna "bulk" ko id samajh lega
 
