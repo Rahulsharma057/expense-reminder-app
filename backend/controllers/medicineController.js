@@ -103,6 +103,9 @@ const updateMedicine = asyncHandler(async (req, res) => {
 
   const arrayFields = ["slots", "daysOfWeek"];
   const boolFields = ["alarmEnabled", "active"];
+  // "" from a FormData field means "clear this" — cast to null instead of
+  // letting Mongoose try (and fail) to cast an empty string into a Date/Number.
+  const nullableFields = ["endDate", "durationDays"];
   const editable = [
     "name", "type", "dose", "foodTiming", "foodOffsetMinutes", "slots", "customTime", "bedtimeOffsetMinutes",
     "daysOfWeek", "takeWith", "startDate", "endDate", "durationDays", "alarmEnabled", "active",
@@ -114,6 +117,8 @@ const updateMedicine = asyncHandler(async (req, res) => {
       medicine[field] = field === "daysOfWeek" ? arr.map(Number) : arr;
     } else if (boolFields.includes(field)) {
       medicine[field] = toBool(req.body[field]);
+    } else if (nullableFields.includes(field) && req.body[field] === "") {
+      medicine[field] = null;
     } else {
       medicine[field] = req.body[field];
     }

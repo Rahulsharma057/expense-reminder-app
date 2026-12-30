@@ -19,6 +19,7 @@ const DAY_LABELS = [
   { value: 3, label: "Wed" }, { value: 4, label: "Thu" }, { value: 5, label: "Fri" }, { value: 6, label: "Sat" },
 ];
 const ALL_DAYS = DAY_LABELS.map((d) => d.value);
+const todayStr = () => new Date().toISOString().slice(0, 10);
 
 function SectionLabel({ children }) {
   return (
@@ -55,6 +56,8 @@ function NewMedicineInner() {
   const [customTime, setCustomTime] = useState("17:00");
   const [bedtimeOffsetMinutes, setBedtimeOffsetMinutes] = useState(0);
   const [daysOfWeek, setDaysOfWeek] = useState(ALL_DAYS);
+  const [startDate, setStartDate] = useState(todayStr());
+  const [endDate, setEndDate] = useState("");
   const [durationDays, setDurationDays] = useState("");
 
   const [alarmEnabled, setAlarmEnabled] = useState(false);
@@ -79,6 +82,8 @@ function NewMedicineInner() {
       setCustomTime(m.customTime || "17:00");
       setBedtimeOffsetMinutes(m.bedtimeOffsetMinutes ?? 0);
       setDaysOfWeek(m.daysOfWeek?.length ? m.daysOfWeek : ALL_DAYS);
+      setStartDate(m.startDate ? m.startDate.slice(0, 10) : todayStr());
+      setEndDate(m.endDate ? m.endDate.slice(0, 10) : "");
       setDurationDays(m.durationDays || "");
       setAlarmEnabled(!!m.alarmEnabled);
       setExistingPhotoUrl(m.photoUrl || "");
@@ -113,6 +118,8 @@ function NewMedicineInner() {
     if (!name.trim()) return setError("Medicine name is required.");
     if (!slots.length) return setError("Pick at least one time of day.");
     if (!daysOfWeek.length) return setError("Pick at least one day.");
+    if (!startDate) return setError("Pick a start date.");
+    if (endDate && endDate < startDate) return setError("End date can't be before the start date.");
 
     setSubmitting(true);
     try {
@@ -127,7 +134,11 @@ function NewMedicineInner() {
       formData.append("customTime", needsCustomTime ? customTime : "");
       formData.append("bedtimeOffsetMinutes", needsBedtimeOffset ? Number(bedtimeOffsetMinutes) || 0 : 0);
       daysOfWeek.forEach((d) => formData.append("daysOfWeek", d));
-      formData.append("durationDays", durationDays ? Number(durationDays) : "");
+      formData.append("startDate", startDate);
+      formData.append("endDate", endDate || "");
+      // endDate (if set) takes priority on the backend — only sent when
+      // no explicit end date is picked, as a simpler "run for N days" shortcut.
+      formData.append("durationDays", !endDate && durationDays ? Number(durationDays) : "");
       formData.append("alarmEnabled", alarmEnabled);
       if (photoFile) formData.append("photo", photoFile);
       if (isEdit && removePhoto) formData.append("removePhoto", "true");
@@ -295,11 +306,41 @@ function NewMedicineInner() {
                     </Button>
                   </Box>
 
-                  <TextField
-                    type="number" label="Duration (days, optional)" placeholder="Leave blank for ongoing"
-                    fullWidth value={durationDays} onChange={(e) => setDurationDays(e.target.value)}
-                    InputProps={{ inputProps: { min: 1 } }}
-                  />
+                  <Box>
+                    <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 0.8 }}>
+                      Start to end date
+                    </Typography>
+                    <Stack direction="row" spacing={2} alignItems="center" flexWrap="wrap" useFlexGap>
+                      <TextField
+                        type="date" label="Start Date" value={startDate}
+                        onChange={(e) => setStartDate(e.target.value)}
+                        InputLabelProps={{ shrink: true }} sx={{ minWidth: 160 }}
+                      />
+                      <Button size="small" onClick={() => setStartDate(todayStr())} sx={{ textTransform: "none" }}>
+                        Today
+                      </Button>
+                      <TextField
+                        type="date" label="End Date (optional)" value={endDate}
+                        onChange={(e) => setEndDate(e.target.value)}
+                        InputLabelProps={{ shrink: true }} sx={{ minWidth: 160 }}
+                        inputProps={{ min: startDate }}
+                      />
+                      {endDate && (
+                        <Button size="small" color="inherit" onClick={() => setEndDate("")} sx={{ textTransform: "none" }}>
+                          Clear (ongoing)
+                        </Button>
+                      )}
+                    </Stack>
+                  </Box>
+
+                  {!endDate && (
+                    <TextField
+                      type="number" label="...or just a duration (days, optional)" placeholder="Leave blank for ongoing"
+                      fullWidth value={durationDays} onChange={(e) => setDurationDays(e.target.value)}
+                      InputProps={{ inputProps: { min: 1 } }}
+                      helperText="Alternative to End Date — set one or the other, not both."
+                    />
+                  )}
                 </Stack>
               </Box>
 

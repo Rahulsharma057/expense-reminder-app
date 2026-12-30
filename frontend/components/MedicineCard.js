@@ -6,6 +6,7 @@ import SnoozeIcon from "@mui/icons-material/Snooze";
 import BlockIcon from "@mui/icons-material/Block";
 import AlarmOnRoundedIcon from "@mui/icons-material/AlarmOnRounded";
 import LocalDrinkRoundedIcon from "@mui/icons-material/LocalDrinkRounded";
+import NotificationsActiveRoundedIcon from "@mui/icons-material/NotificationsActiveRounded";
 
 const STATUS_COLOR = { pending: "default", taken: "success", missed: "error", skipped: "default" };
 const STATUS_LABEL = { pending: "Pending", taken: "Taken", missed: "Missed", skipped: "Skipped" };
@@ -66,11 +67,21 @@ export default function MedicineCard({ log, onTaken, onSkip, onSnooze, hideActio
         </Stack>
       )}
 
-      {log.status === "taken" && log.takenAt && (
-        <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.8 }}>
-          Taken at {timeLabel(log.takenAt)}
-        </Typography>
-      )}
+      <Stack spacing={0.3} sx={{ mt: 0.8 }}>
+        {log.status === "taken" && log.takenAt && (
+          <Typography variant="caption" color="text.secondary">
+            Taken at {timeLabel(log.takenAt)}
+          </Typography>
+        )}
+        {log.notifiedAt && (
+          <Stack direction="row" alignItems="center" spacing={0.4}>
+            <NotificationsActiveRoundedIcon sx={{ fontSize: 12.5, color: "#9CA3AF" }} />
+            <Typography variant="caption" color="text.secondary">
+              Notified at {timeLabel(log.notifiedAt)}
+            </Typography>
+          </Stack>
+        )}
+      </Stack>
     </Paper>
   );
 }
