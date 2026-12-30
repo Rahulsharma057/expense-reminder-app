@@ -112,7 +112,13 @@ const ensureTodaysLogsForUser = async (userId) => {
     getMealPreference(userId),
   ]);
   for (const medicine of medicines) {
-    await ensureLogsForMedicineToday(medicine, mealPref, today);
+    try {
+      await ensureLogsForMedicineToday(medicine, mealPref, today);
+    } catch (e) {
+      // One bad medicine (e.g. a stale/invalid slot) must not stop the
+      // rest of this user's doses from being scheduled for today.
+      console.error(`[medicineScheduleService] failed to ensure logs for medicine ${medicine._id}:`, e.message);
+    }
   }
 };
 

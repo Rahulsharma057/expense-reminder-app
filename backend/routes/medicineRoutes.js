@@ -5,7 +5,7 @@ const { uploadMedicinePhoto } = require("../middleware/upload");
 const {
   getOptions, getMealPreferenceHandler, saveMealPreference,
   createMedicine, listMedicines, getMedicine, updateMedicine, deleteMedicine,
-  listToday, listHistory, listTracker, markLogTaken, markLogSkipped, snoozeLog,
+  listToday, listHistory, listTracker, markLogTaken, markLogSkipped, snoozeLog, undoLog,
 } = require("../controllers/medicineController");
 
 router.use(protect);
@@ -28,5 +28,6 @@ router.delete("/:id", deleteMedicine);
 router.post("/logs/:logId/taken", markLogTaken);
 router.post("/logs/:logId/skip", markLogSkipped);
 router.post("/logs/:logId/snooze", snoozeLog);
+router.post("/logs/:logId/undo", undoLog);
 
 module.exports = router;

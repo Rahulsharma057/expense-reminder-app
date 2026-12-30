@@ -327,6 +327,23 @@ const snoozeLog = asyncHandler(async (req, res) => {
   res.json({ log });
 });
 
+// Fixes a mistaken tap — puts a wrongly-marked "missed"/"skipped" dose
+// back to "pending" so it can be acted on again (and re-notified by the cron).
+const undoLog = asyncHandler(async (req, res) => {
+  const log = await MedicineLog.findOne({ _id: req.params.logId, user: req.user._id });
+  if (!log) return res.status(404).json({ message: "Dose not found." });
+  if (!["missed", "skipped"].includes(log.status)) {
+    return res.status(400).json({ message: "Only a missed or skipped dose can be undone." });
+  }
+
+  log.status = "pending";
+  log.takenAt = null;
+  log.snoozedUntil = null;
+  log.notifiedAt = null;
+  await log.save();
+  res.json({ log });
+});
+
 module.exports = {
   getOptions,
   getMealPreferenceHandler,
@@ -342,4 +359,5 @@ module.exports = {
   markLogTaken,
   markLogSkipped,
   snoozeLog,
+  undoLog,
 };

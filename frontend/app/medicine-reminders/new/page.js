@@ -19,7 +19,11 @@ const DAY_LABELS = [
   { value: 3, label: "Wed" }, { value: 4, label: "Thu" }, { value: 5, label: "Fri" }, { value: 6, label: "Sat" },
 ];
 const ALL_DAYS = DAY_LABELS.map((d) => d.value);
-const todayStr = () => new Date().toISOString().slice(0, 10);
+const todayStr = () => {
+  const d = new Date();
+  const local = new Date(d.getTime() - d.getTimezoneOffset() * 60000);
+  return local.toISOString().slice(0, 10);
+};
 
 function SectionLabel({ children }) {
   return (

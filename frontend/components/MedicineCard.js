@@ -4,6 +4,7 @@ import { Paper, Stack, Box, Typography, Chip, Button, Switch, Tooltip, Avatar } 
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import SnoozeIcon from "@mui/icons-material/Snooze";
 import BlockIcon from "@mui/icons-material/Block";
+import ReplayRoundedIcon from "@mui/icons-material/ReplayRounded";
 import AlarmOnRoundedIcon from "@mui/icons-material/AlarmOnRounded";
 import LocalDrinkRoundedIcon from "@mui/icons-material/LocalDrinkRounded";
 import NotificationsActiveRoundedIcon from "@mui/icons-material/NotificationsActiveRounded";
@@ -17,9 +18,10 @@ const timeLabel = (iso) =>
 
 // One scheduled dose — used both on the Today page (with action buttons)
 // and in History (read-only, hideActions=true).
-export default function MedicineCard({ log, onTaken, onSkip, onSnooze, hideActions = false }) {
+export default function MedicineCard({ log, onTaken, onSkip, onSnooze, onUndo, hideActions = false }) {
   const medicine = log.medicine || {};
   const isPending = log.status === "pending";
+  const canUndo = onUndo && ["missed", "skipped"].includes(log.status);
   const takeWithLabel = TAKE_WITH_LABEL[medicine.takeWith];
 
   return (
@@ -63,6 +65,14 @@ export default function MedicineCard({ log, onTaken, onSkip, onSnooze, hideActio
           </Button>
           <Button size="small" variant="text" color="inherit" startIcon={<BlockIcon fontSize="small" />} onClick={() => onSkip(log._id)} sx={{ textTransform: "none" }}>
             Skip
+          </Button>
+        </Stack>
+      )}
+
+      {canUndo && (
+        <Stack direction="row" sx={{ mt: 1.2 }}>
+          <Button size="small" variant="outlined" color="inherit" startIcon={<ReplayRoundedIcon fontSize="small" />} onClick={() => onUndo(log._id)} sx={{ textTransform: "none" }}>
+            Undo — mark as mistake
           </Button>
         </Stack>
       )}

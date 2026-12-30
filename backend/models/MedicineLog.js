@@ -9,7 +9,7 @@ const medicineLogSchema = new mongoose.Schema(
     medicine: { type: mongoose.Schema.Types.ObjectId, ref: "Medicine", required: true },
     user: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
 
-    slot: { type: String, enum: ["morning", "afternoon", "evening", "night"], required: true },
+    slot: { type: String, enum: ["morning", "afternoon", "evening", "night", "bedtime"], required: true },
     scheduledFor: { type: Date, required: true },
 
     status: { type: String, enum: ["pending", "taken", "missed", "skipped"], default: "pending" },

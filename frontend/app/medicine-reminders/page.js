@@ -77,7 +77,8 @@ function TodaySchedule() {
   useEffect(load, []);
 
   const act = async (action, logId) => {
-    setLogs((prev) => prev.map((l) => (l._id === logId ? { ...l, status: action === "taken" ? "taken" : action === "skip" ? "skipped" : l.status } : l)));
+    const optimisticStatus = action === "taken" ? "taken" : action === "skip" ? "skipped" : action === "undo" ? "pending" : null;
+    setLogs((prev) => prev.map((l) => (l._id === logId && optimisticStatus ? { ...l, status: optimisticStatus } : l)));
     try {
       await api.post(`/medicines/logs/${logId}/${action}`);
     } finally {
@@ -122,6 +123,7 @@ function TodaySchedule() {
                 onTaken={(id) => act("taken", id)}
                 onSkip={(id) => act("skip", id)}
                 onSnooze={(id) => act("snooze", id)}
+                onUndo={(id) => act("undo", id)}
               />
             ))}
           </Stack>
@@ -136,12 +138,23 @@ function HistoryView() {
   const [loading, setLoading] = useState(true);
   const [range, setRange] = useState("daily"); // daily | monthly
 
-  useEffect(() => {
+  const load = () => {
     setLoading(true);
     api.get("/medicines/history", { params: { days: range === "monthly" ? 90 : 14 } })
       .then((res) => setLogs(res.data?.logs || []))
       .finally(() => setLoading(false));
-  }, [range]);
+  };
+
+  useEffect(load, [range]);
+
+  const undo = async (logId) => {
+    setLogs((prev) => prev.map((l) => (l._id === logId ? { ...l, status: "pending" } : l)));
+    try {
+      await api.post(`/medicines/logs/${logId}/undo`);
+    } finally {
+      load();
+    }
+  };
 
   const groups = useMemo(() => {
     const map = new Map();
@@ -180,7 +193,7 @@ function HistoryView() {
               </Typography>
               <Stack spacing={1.2}>
                 {items.map((log) => (
-                  <MedicineCard key={log._id} log={log} hideActions />
+                  <MedicineCard key={log._id} log={log} hideActions onUndo={undo} />
                 ))}
               </Stack>
             </Box>
