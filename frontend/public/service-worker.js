@@ -295,12 +295,17 @@ self.addEventListener("push", (event) => {
       ) {
         const isAlarm = data.notificationType === "medicine-alarm";
         const isCongrats = data.notificationType === "medicine-congrats";
+        const photoUrl =
+          typeof data.avatarUrl === "string" && data.avatarUrl.trim()
+            ? data.avatarUrl.trim()
+            : "/icon-192.png";
 
         await self.registration.showNotification(
           isCongrats ? (data.title || "🎉 All Done for Today!") : (data.title || "💊 Medicine Time!"),
           {
             body: data.body || "",
-            icon: "/icon-192.png",
+            icon: photoUrl,
+            image: isCongrats ? undefined : photoUrl,
             badge: "/icon-192.png",
             tag: isCongrats ? (data.tag || "medicine-congrats") : (data.tag || `medicine-${data.logId || Date.now()}`),
             renotify: isAlarm,

@@ -9,6 +9,10 @@ const {
   ensureLogsForMedicineToday,
 } = require("../services/medicineScheduleService");
 const { pickDueTitle } = require("../config/medicineMessages");
+const { SLOTS, TAKE_WITH } = require("../data/medicineOptions");
+
+const SLOT_LABEL = Object.fromEntries(SLOTS.map((s) => [s.code, s.label]));
+const TAKE_WITH_LABEL = Object.fromEntries(TAKE_WITH.map((t) => [t.code, t.label]));
 
 // ==========================================================
 // MEDICINE REMINDER CRON — separate from every other reminder/cron job
@@ -44,7 +48,7 @@ const notifyDueLogs = async () => {
       { snoozedUntil: { $lte: now } },
       { snoozedUntil: null, scheduledFor: { $lte: now } },
     ],
-  }).populate("medicine", "name dose alarmEnabled");
+  }).populate("medicine", "name dose alarmEnabled photoUrl takeWith");
 
   for (const log of due) {
     if (!log.medicine) continue; // medicine was deleted after this log was created
@@ -63,14 +67,23 @@ const notifyDueLogs = async () => {
       medicineName: log.medicine.name,
       dose: log.medicine.dose || "",
       slot: log.slot,
+      photoUrl: log.medicine.photoUrl || "",
     };
 
+    const takeWithLabel = TAKE_WITH_LABEL[log.medicine.takeWith] || "";
+    const bodyParts = [
+      SLOT_LABEL[log.slot] || log.slot,
+      log.medicine.dose || "",
+      takeWithLabel && takeWithLabel !== "Nothing" ? `with ${takeWithLabel}` : "",
+    ].filter(Boolean);
+
     sendPushToUser(log.user, {
-      title: pickDueTitle(),
-      body: `${log.medicine.name}${log.medicine.dose ? " — " + log.medicine.dose : ""}`,
+      title: `${pickDueTitle()} — ${log.medicine.name}`,
+      body: bodyParts.join(" · "),
       url: "/medicine-reminders",
       tag: `medicine-${log._id}`,
       notificationType: log.medicine.alarmEnabled ? "medicine-alarm" : "medicine",
+      avatarUrl: log.medicine.photoUrl || "",
       ...payload,
     }).catch((e) => console.error("[medicineReminderCron] push failed:", e.message));
 

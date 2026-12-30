@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { Dialog, Stack, Typography, Button } from "@mui/material";
+import { Dialog, Stack, Typography, Button, Avatar } from "@mui/material";
 import AlarmRoundedIcon from "@mui/icons-material/AlarmRounded";
 
 // Full-screen "ringing" overlay shown when a medicine with alarmEnabled
@@ -59,7 +59,11 @@ export default function MedicineAlarmOverlay({ payload, onTaken, onSnooze, onSki
       }}
     >
       <Stack alignItems="center" spacing={2} sx={{ p: 4, textAlign: "center" }}>
-        <AlarmRoundedIcon sx={{ fontSize: 72, color: "#FBBF24" }} />
+        {payload.photoUrl ? (
+          <Avatar src={payload.photoUrl} variant="rounded" sx={{ width: 96, height: 96, borderRadius: 3 }} />
+        ) : (
+          <AlarmRoundedIcon sx={{ fontSize: 72, color: "#FBBF24" }} />
+        )}
         <Typography variant="h5" fontWeight={800}>Medicine Time!</Typography>
         <Typography variant="h6">{payload.medicineName}</Typography>
         {payload.dose ? <Typography sx={{ opacity: 0.8 }}>{payload.dose}</Typography> : null}
