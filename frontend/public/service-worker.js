@@ -318,7 +318,7 @@ self.addEventListener("push", (event) => {
               ? []
               : [
                   { action: "medicine-taken", title: "Taken ✅" },
-                  { action: "medicine-snooze", title: "Snooze 15m" },
+                  { action: "medicine-snooze", title: "Snooze 10m" },
                   { action: "medicine-skip", title: "Skip" },
                 ],
             data: {
@@ -671,6 +671,17 @@ self.addEventListener(
 
           url = `/medicine-reminders?action=${doseAction}&log=${encodeURIComponent(
             data.logId || ""
+          )}`;
+        } else if (
+          (data.notificationType === "medicine" ||
+            data.notificationType === "medicine-alarm") &&
+          data.logId
+        ) {
+          // Plain tap on the notification body (no action button) —
+          // reopen the full-screen alarm for this exact dose instead of
+          // just landing on the plain Today list.
+          url = `/medicine-reminders?openAlarm=${encodeURIComponent(
+            data.logId
           )}`;
         }
 

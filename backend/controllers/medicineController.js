@@ -293,7 +293,48 @@ const celebrateIfDayComplete = async (userId) => {
 };
 
 // ============================================================
-// LOG ACTIONS (Taken / Skip / Snooze 15 min)
+// SINGLE LOG — lets a cold-started app (opened from a notification tap,
+// not a live socket event) reconstruct the alarm overlay's payload.
+// ============================================================
+const getLog = asyncHandler(async (req, res) => {
+  const log = await MedicineLog.findOne({ _id: req.params.logId, user: req.user._id })
+    .populate("medicine", "name dose alarmEnabled photoUrl takeWith");
+  if (!log) return res.status(404).json({ message: "Dose not found." });
+  res.json({ log });
+});
+
+// Still-pending + alarm-enabled + already due — used on app load/refresh
+// so a reload can't silently cancel a ringing alarm that was never acted
+// on. Same 2h cutoff as the cron's own "missed" threshold, so a dose
+// that's actually stale doesn't start ringing again.
+const DUE_RECOVERY_WINDOW_MS = 2 * 60 * 60 * 1000;
+
+const getDueNow = asyncHandler(async (req, res) => {
+  const now = new Date();
+  const log = await MedicineLog.findOne({
+    user: req.user._id,
+    status: "pending",
+    scheduledFor: { $lte: now, $gte: new Date(now.getTime() - DUE_RECOVERY_WINDOW_MS) },
+  })
+    .populate("medicine", "name dose alarmEnabled photoUrl takeWith")
+    .sort({ scheduledFor: 1 });
+
+  if (!log || !log.medicine?.alarmEnabled) return res.json({ due: null });
+
+  res.json({
+    due: {
+      logId: String(log._id),
+      medicineName: log.medicine.name,
+      dose: log.medicine.dose || "",
+      slot: log.slot,
+      photoUrl: log.medicine.photoUrl || "",
+      scheduledFor: log.scheduledFor,
+    },
+  });
+});
+
+// ============================================================
+// LOG ACTIONS (Taken / Skip / Snooze 10 min)
 // ============================================================
 const markLogTaken = asyncHandler(async (req, res) => {
   const log = await MedicineLog.findOne({ _id: req.params.logId, user: req.user._id });
@@ -321,7 +362,7 @@ const snoozeLog = asyncHandler(async (req, res) => {
   const log = await MedicineLog.findOne({ _id: req.params.logId, user: req.user._id });
   if (!log) return res.status(404).json({ message: "Dose not found." });
 
-  log.snoozedUntil = new Date(Date.now() + 15 * 60000);
+  log.snoozedUntil = new Date(Date.now() + 10 * 60000);
   log.notifiedAt = null; // lets the cron re-notify once the snooze expires
   await log.save();
   res.json({ log });
@@ -356,6 +397,8 @@ module.exports = {
   listToday,
   listHistory,
   listTracker,
+  getLog,
+  getDueNow,
   markLogTaken,
   markLogSkipped,
   snoozeLog,

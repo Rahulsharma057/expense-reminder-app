@@ -6,6 +6,16 @@ import { getSocket } from "../lib/socket";
 import { getStoredUser } from "../lib/auth";
 import api from "../lib/api";
 import MedicineAlarmOverlay from "./MedicineAlarmOverlay";
+import { ensureAudioUnlockListener } from "../lib/audioUnlock";
+
+const logToPayload = (log) => ({
+  logId: String(log._id),
+  medicineName: log.medicine?.name,
+  dose: log.medicine?.dose || "",
+  slot: log.slot,
+  photoUrl: log.medicine?.photoUrl || "",
+  scheduledFor: log.scheduledFor,
+});
 
 function CongratsDialog({ message, onClose }) {
   return (
@@ -32,6 +42,8 @@ export default function MedicineAlarmProvider() {
   const [congratsMessage, setCongratsMessage] = useState(null);
 
   useEffect(() => {
+    ensureAudioUnlockListener();
+
     const user = getStoredUser();
     if (!user?._id) return undefined;
 
@@ -43,6 +55,32 @@ export default function MedicineAlarmProvider() {
 
     socket.on("medicine-due", onDue);
     socket.on("medicine-day-completed", onCongrats);
+
+    // Recover alarm state across a refresh/reopen/cold-start — a page
+    // reload drops the in-memory duePayload even if the dose is still
+    // actually due. A notification body-tap points at one exact dose
+    // (?openAlarm=<logId>, set by service-worker.js); with no explicit
+    // target, fall back to whatever's still due.
+    const params = new URLSearchParams(window.location.search);
+    const openAlarmLogId = params.get("openAlarm");
+
+    if (openAlarmLogId) {
+      params.delete("openAlarm");
+      const rest = params.toString();
+      window.history.replaceState({}, "", window.location.pathname + (rest ? `?${rest}` : ""));
+
+      api.get(`/medicines/logs/${openAlarmLogId}`).then((res) => {
+        const log = res.data?.log;
+        if (log && log.status === "pending" && log.medicine?.alarmEnabled) {
+          setDuePayload(logToPayload(log));
+        }
+      }).catch(() => {});
+    } else {
+      api.get("/medicines/due-now").then((res) => {
+        if (res.data?.due) setDuePayload(res.data.due);
+      }).catch(() => {});
+    }
+
     return () => {
       socket.off("medicine-due", onDue);
       socket.off("medicine-day-completed", onCongrats);

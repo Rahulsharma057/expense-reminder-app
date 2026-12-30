@@ -61,7 +61,7 @@ export default function MedicineCard({ log, onTaken, onSkip, onSnooze, onUndo, h
             Taken
           </Button>
           <Button size="small" variant="outlined" startIcon={<SnoozeIcon fontSize="small" />} onClick={() => onSnooze(log._id)} sx={{ textTransform: "none" }}>
-            Remind in 15m
+            Remind in 10m
           </Button>
           <Button size="small" variant="text" color="inherit" startIcon={<BlockIcon fontSize="small" />} onClick={() => onSkip(log._id)} sx={{ textTransform: "none" }}>
             Skip

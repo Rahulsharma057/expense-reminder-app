@@ -68,11 +68,13 @@ const notifyDueLogs = async () => {
       dose: log.medicine.dose || "",
       slot: log.slot,
       photoUrl: log.medicine.photoUrl || "",
+      scheduledFor: log.scheduledFor,
     };
 
     const takeWithLabel = TAKE_WITH_LABEL[log.medicine.takeWith] || "";
+    const timeLabel = new Date(log.scheduledFor).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
     const bodyParts = [
-      SLOT_LABEL[log.slot] || log.slot,
+      `${SLOT_LABEL[log.slot] || log.slot} · ${timeLabel}`,
       log.medicine.dose || "",
       takeWithLabel && takeWithLabel !== "Nothing" ? `with ${takeWithLabel}` : "",
     ].filter(Boolean);

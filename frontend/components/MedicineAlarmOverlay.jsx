@@ -1,24 +1,32 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Dialog, Stack, Typography, Button, Avatar } from "@mui/material";
 import AlarmRoundedIcon from "@mui/icons-material/AlarmRounded";
+import { getAudioContext } from "../lib/audioUnlock";
+
+const timeLabel = (d) => d.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
 // Full-screen "ringing" overlay shown when a medicine with alarmEnabled
 // comes due while the app is open in the foreground (background/closed
 // relies on the OS push notification instead — see service-worker.js).
 // The beep is synthesized with the Web Audio API so no audio asset is
-// needed at all.
+// needed at all. Renders as a fullScreen MUI Dialog, which already
+// portals above the app's AppBar/Drawer (zIndex.modal > zIndex.drawer),
+// so the rest of the app's chrome is covered without extra work.
 export default function MedicineAlarmOverlay({ payload, onTaken, onSnooze, onSkip }) {
-  const ctxRef = useRef(null);
   const intervalRef = useRef(null);
+  const [now, setNow] = useState(new Date());
 
   useEffect(() => {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtx) return undefined;
+    const clockId = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(clockId);
+  }, []);
 
-    const ctx = new AudioCtx();
-    ctxRef.current = ctx;
+  useEffect(() => {
+    const ctx = getAudioContext();
+    if (!ctx) return undefined;
+    if (ctx.state === "suspended") ctx.resume().catch(() => {});
 
     const beep = () => {
       if (ctx.state === "suspended") ctx.resume().catch(() => {});
@@ -40,7 +48,9 @@ export default function MedicineAlarmOverlay({ payload, onTaken, onSnooze, onSki
 
     return () => {
       clearInterval(intervalRef.current);
-      ctx.close().catch(() => {});
+      if (navigator.vibrate) navigator.vibrate(0);
+      // Shared context (lib/audioUnlock) stays open for the next alarm —
+      // only this overlay's own repeating beep gets torn down.
     };
   }, []);
 
@@ -58,21 +68,30 @@ export default function MedicineAlarmOverlay({ payload, onTaken, onSnooze, onSki
         },
       }}
     >
-      <Stack alignItems="center" spacing={2} sx={{ p: 4, textAlign: "center" }}>
+      <Stack alignItems="center" spacing={1.2} sx={{ p: 4, textAlign: "center" }}>
+        <Typography sx={{ fontSize: { xs: 48, sm: 64 }, fontWeight: 800, letterSpacing: 1, fontVariantNumeric: "tabular-nums" }}>
+          {timeLabel(now)}
+        </Typography>
+
         {payload.photoUrl ? (
-          <Avatar src={payload.photoUrl} variant="rounded" sx={{ width: 96, height: 96, borderRadius: 3 }} />
+          <Avatar src={payload.photoUrl} variant="rounded" sx={{ width: 96, height: 96, borderRadius: 3, mt: 1 }} />
         ) : (
-          <AlarmRoundedIcon sx={{ fontSize: 72, color: "#FBBF24" }} />
+          <AlarmRoundedIcon sx={{ fontSize: 72, color: "#FBBF24", mt: 1 }} />
         )}
-        <Typography variant="h5" fontWeight={800}>Medicine Time!</Typography>
+        <Typography variant="h5" fontWeight={800} sx={{ mt: 1 }}>Medicine Time!</Typography>
         <Typography variant="h6">{payload.medicineName}</Typography>
         {payload.dose ? <Typography sx={{ opacity: 0.8 }}>{payload.dose}</Typography> : null}
+        {payload.scheduledFor && (
+          <Typography sx={{ opacity: 0.6, fontSize: 13 }}>
+            Scheduled for {timeLabel(new Date(payload.scheduledFor))}
+          </Typography>
+        )}
         <Stack direction="row" spacing={1.5} sx={{ mt: 3 }} flexWrap="wrap" justifyContent="center" useFlexGap>
           <Button variant="contained" color="success" size="large" onClick={onTaken} sx={{ textTransform: "none", fontWeight: 700 }}>
-            Taken ✅
+            दवाई ले ली ✅
           </Button>
           <Button variant="outlined" color="inherit" size="large" onClick={onSnooze} sx={{ textTransform: "none", fontWeight: 700 }}>
-            Snooze 15m
+            10 मिनट बाद
           </Button>
           <Button variant="text" color="inherit" size="large" onClick={onSkip} sx={{ textTransform: "none", fontWeight: 700 }}>
             Skip
