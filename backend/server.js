@@ -1,3 +1,9 @@
+// Pinned before anything else touches a Date: the host process's default
+// timezone isn't guaranteed to be IST (it has been observed resolving to
+// UTC here), and every "today"/meal-time/bedtime calculation in the
+// medicine reminder feature assumes local time means IST.
+process.env.TZ = "Asia/Kolkata";
+
 require("dotenv").config();
 
 const express = require("express");

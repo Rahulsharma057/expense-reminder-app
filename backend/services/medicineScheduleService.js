@@ -86,13 +86,22 @@ const isMedicineActiveOn = (medicine, dateOnly) => {
   return true;
 };
 
-// Creates today's MedicineLog rows for one medicine (one per slot),
-// silently skipping any that already exist (unique index on
-// {medicine, scheduledFor} makes this safe to call repeatedly/concurrently).
+// Creates today's MedicineLog rows for one medicine (one per slot).
+// A slot that already has a log today is skipped outright — not just
+// de-duped by exact timestamp — so editing meal/sleep/bedtime-offset
+// times mid-day can't spawn a second log for a slot already scheduled.
 const ensureLogsForMedicineToday = async (medicine, mealPref, dateOnly) => {
   if (!isMedicineActiveOn(medicine, dateOnly) || !medicine.slots?.length) return;
 
+  const tomorrow = new Date(dateOnly.getTime() + 86400000);
+  const existing = await MedicineLog.find({
+    medicine: medicine._id,
+    scheduledFor: { $gte: dateOnly, $lt: tomorrow },
+  }).select("slot").lean();
+  const haveSlot = new Set(existing.map((l) => l.slot));
+
   for (const slot of medicine.slots) {
+    if (haveSlot.has(slot)) continue;
     const scheduledFor = computeSlotDueTime(medicine, mealPref, slot, dateOnly);
     try {
       await MedicineLog.create({ medicine: medicine._id, user: medicine.createdBy, slot, scheduledFor });
