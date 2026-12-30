@@ -82,6 +82,13 @@ const employeeRoutes = require("./routes/employeeRoutes");
 const assetIssuanceRoutes = require("./routes/assetIssuanceRoutes");
 const assetCategoryRoutes = require("./routes/assetCategoryRoutes");
 
+// NEW: Medicine Reminder — separate section from the existing
+// Reminder/Task module. Own models (Medicine/MedicineLog/MealPreference),
+// own cron (every 1 min: creates today's doses, pushes/alarms when due,
+// auto-marks 2h+ overdue as missed).
+const medicineRoutes = require("./routes/medicineRoutes");
+const { startMedicineReminderCron } = require("./jobs/medicineReminderCron");
+
 const app = express();
 
 /* =========================================================
@@ -236,6 +243,9 @@ app.use("/api/employees", employeeRoutes);
 app.use("/api/asset-issuances", assetIssuanceRoutes);
 app.use("/api/asset-categories", assetCategoryRoutes);
 
+// NEW: Medicine Reminder section.
+app.use("/api/medicines", medicineRoutes);
+
 /* =========================================================
   ERROR HANDLING
 ========================================================= */
@@ -282,6 +292,9 @@ connectDB()
       // NEW: daily 09:00 check for events happening tomorrow with
       // unresolved items (price unknown / not yet delivered).
       startEventReminderJob();
+
+      // NEW: Medicine Reminder cron — every 1 min.
+      startMedicineReminderCron();
     });
   })
   .catch((error) => {

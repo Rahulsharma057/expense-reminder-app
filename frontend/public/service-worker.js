@@ -286,6 +286,48 @@ self.addEventListener("push", (event) => {
       );
 
       // ======================================================
+      // MEDICINE REMINDER (own branch — separate from chat/task/random)
+      // ======================================================
+      if (
+        data.notificationType === "medicine" ||
+        data.notificationType === "medicine-alarm" ||
+        data.notificationType === "medicine-congrats"
+      ) {
+        const isAlarm = data.notificationType === "medicine-alarm";
+        const isCongrats = data.notificationType === "medicine-congrats";
+
+        await self.registration.showNotification(
+          isCongrats ? (data.title || "🎉 All Done for Today!") : (data.title || "💊 Medicine Time!"),
+          {
+            body: data.body || "",
+            icon: "/icon-192.png",
+            badge: "/icon-192.png",
+            tag: isCongrats ? (data.tag || "medicine-congrats") : (data.tag || `medicine-${data.logId || Date.now()}`),
+            renotify: isAlarm,
+            // Alarm mode stays on screen (with a stronger vibrate) until
+            // the user actually taps Taken/Snooze/Skip — the closest a
+            // web push notification can get to "ringing like an alarm".
+            requireInteraction: isAlarm,
+            vibrate: isAlarm ? [400, 200, 400, 200, 400, 200, 400] : isCongrats ? [100, 50, 100] : [200],
+            actions: isCongrats
+              ? []
+              : [
+                  { action: "medicine-taken", title: "Taken ✅" },
+                  { action: "medicine-snooze", title: "Snooze 15m" },
+                  { action: "medicine-skip", title: "Skip" },
+                ],
+            data: {
+              url: data.url || "/medicine-reminders",
+              notificationType: data.notificationType,
+              logId: data.logId || "",
+            },
+          }
+        );
+
+        return;
+      }
+
+      // ======================================================
       // RANDOM / GENERAL NOTIFICATION
       // ======================================================
 
@@ -603,6 +645,29 @@ self.addEventListener(
 
         let url =
           data.url || "/";
+
+        // ====================================================
+        // MEDICINE ACTIONS — can't call the API directly from here
+        // (auth is a Bearer token in localStorage, not reachable from
+        // a service worker), so navigate to the page with the intended
+        // action in the query string; the page performs the real call
+        // on load, same pattern as the chat "block" action below.
+        // ====================================================
+
+        if (
+          action === "medicine-taken" ||
+          action === "medicine-snooze" ||
+          action === "medicine-skip"
+        ) {
+          const doseAction = action.replace(
+            "medicine-",
+            ""
+          );
+
+          url = `/medicine-reminders?action=${doseAction}&log=${encodeURIComponent(
+            data.logId || ""
+          )}`;
+        }
 
         // ====================================================
         // REPLY

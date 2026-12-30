@@ -1,0 +1,32 @@
+const express = require("express");
+const router = express.Router();
+const { protect } = require("../middleware/auth");
+const { uploadMedicinePhoto } = require("../middleware/upload");
+const {
+  getOptions, getMealPreferenceHandler, saveMealPreference,
+  createMedicine, listMedicines, getMedicine, updateMedicine, deleteMedicine,
+  listToday, listHistory, listTracker, markLogTaken, markLogSkipped, snoozeLog,
+} = require("../controllers/medicineController");
+
+router.use(protect);
+
+router.get("/options", getOptions);
+
+router.get("/meal-preference", getMealPreferenceHandler);
+router.put("/meal-preference", saveMealPreference);
+
+router.get("/today", listToday);
+router.get("/history", listHistory);
+router.get("/tracker", listTracker);
+
+router.get("/", listMedicines);
+router.post("/", uploadMedicinePhoto.single("photo"), createMedicine);
+router.get("/:id", getMedicine);
+router.patch("/:id", uploadMedicinePhoto.single("photo"), updateMedicine);
+router.delete("/:id", deleteMedicine);
+
+router.post("/logs/:logId/taken", markLogTaken);
+router.post("/logs/:logId/skip", markLogSkipped);
+router.post("/logs/:logId/snooze", snoozeLog);
+
+module.exports = router;

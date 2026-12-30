@@ -64,6 +64,11 @@ const sendPushToUser = async (
     senderName,
     messageCount,
     messages,
+    // Any other caller-specific fields (e.g. medicineReminderCron's
+    // logId/medicineName/dose/slot) just pass through as-is — kept
+    // generic so new notification types don't need this file touched
+    // again every time.
+    ...rest
   }
 ) => {
   if (!configured || !userId) return;
@@ -90,6 +95,7 @@ const payload = JSON.stringify({
   senderName: senderName || "",
   messageCount: Number(messageCount) || 0,
   messages: Array.isArray(messages) ? messages : [],
+  ...rest,
 });
 
   await Promise.all(

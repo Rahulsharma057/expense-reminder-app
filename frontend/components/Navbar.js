@@ -28,6 +28,7 @@ import NotificationsActiveRoundedIcon from "@mui/icons-material/NotificationsAct
 import PeopleRoundedIcon from "@mui/icons-material/PeopleRounded";
 import LogoutRoundedIcon from "@mui/icons-material/LogoutRounded";
 import AccountBalanceWalletRoundedIcon from "@mui/icons-material/AccountBalanceWalletRounded";
+import MedicationRoundedIcon from "@mui/icons-material/MedicationRounded";
 import ChecklistRtlRoundedIcon from "@mui/icons-material/ChecklistRtlRounded";
 import PhotoCameraRoundedIcon from "@mui/icons-material/PhotoCameraRounded";
 import PlaylistAddCheckRoundedIcon from "@mui/icons-material/PlaylistAddCheckRounded";
@@ -66,6 +67,7 @@ import { getStoredUser, clearSession } from "../lib/auth";
 // Vercel builds, which are case-sensitive. This is almost certainly why
 // production was broken even though it worked locally.
 import NotificationBell from "./NotificationBell";
+import MedicineAlarmProvider from "./MedicineAlarmProvider";
 import { uploadMyAvatar } from "../lib/userApi";
 
 /* =========================================================
@@ -100,6 +102,7 @@ const NAV_GROUPS = [
       { label: "Received Payments", href: "/received-payments", icon: <CallReceivedRoundedIcon /> },
       { label: "Sent Payments", href: "/sent-payments", icon: <CallMadeRoundedIcon /> },
       { label: "Reminders", href: "/reminders", icon: <NotificationsActiveRoundedIcon /> },
+      { label: "Medicine Reminder", href: "/medicine-reminders", icon: <MedicationRoundedIcon /> },
       { label: "Udhaar Khata", href: "/udhaar", icon: <HandshakeRoundedIcon /> },
       { label: "Shopping", href: "/shopping", icon: <ShoppingCartRoundedIcon /> },
     ],
@@ -391,6 +394,10 @@ export default function Navbar() {
           <Box sx={{ flexShrink: 0, color: "#FFFFFF" }}>
             <NotificationBell />
           </Box>
+
+          {/* Renders nothing visible unless a medicine alarm/congrats
+              event actually fires — safe to mount on every page. */}
+          <MedicineAlarmProvider />
 
           {/* =================================================
               DESKTOP USER PROFILE
