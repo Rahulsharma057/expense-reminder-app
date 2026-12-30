@@ -15,6 +15,7 @@ const logToPayload = (log) => ({
   slot: log.slot,
   photoUrl: log.medicine?.photoUrl || "",
   scheduledFor: log.scheduledFor,
+  overdue: log.status === "missed",
 });
 
 function CongratsDialog({ message, onClose }) {
@@ -71,7 +72,7 @@ export default function MedicineAlarmProvider() {
 
       api.get(`/medicines/logs/${openAlarmLogId}`).then((res) => {
         const log = res.data?.log;
-        if (log && log.status === "pending" && log.medicine?.alarmEnabled) {
+        if (log && ["pending", "missed"].includes(log.status) && log.medicine?.alarmEnabled) {
           setDuePayload(logToPayload(log));
         }
       }).catch(() => {});

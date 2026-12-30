@@ -303,18 +303,17 @@ const getLog = asyncHandler(async (req, res) => {
   res.json({ log });
 });
 
-// Still-pending + alarm-enabled + already due — used on app load/refresh
-// so a reload can't silently cancel a ringing alarm that was never acted
-// on. Same 2h cutoff as the cron's own "missed" threshold, so a dose
-// that's actually stale doesn't start ringing again.
-const DUE_RECOVERY_WINDOW_MS = 2 * 60 * 60 * 1000;
-
+// Still-unresolved (pending or missed/overdue) + alarm-enabled + already
+// due — used on app load/refresh so a reload can't silently cancel an
+// alarm that was never acted on. "missed" is deliberately included: the
+// cron keeps nagging an overdue dose every few minutes forever (not just
+// pending ones), so reopening the app should surface that too.
 const getDueNow = asyncHandler(async (req, res) => {
   const now = new Date();
   const log = await MedicineLog.findOne({
     user: req.user._id,
-    status: "pending",
-    scheduledFor: { $lte: now, $gte: new Date(now.getTime() - DUE_RECOVERY_WINDOW_MS) },
+    status: { $in: ["pending", "missed"] },
+    scheduledFor: { $lte: now },
   })
     .populate("medicine", "name dose alarmEnabled photoUrl takeWith")
     .sort({ scheduledFor: 1 });
@@ -329,6 +328,7 @@ const getDueNow = asyncHandler(async (req, res) => {
       slot: log.slot,
       photoUrl: log.medicine.photoUrl || "",
       scheduledFor: log.scheduledFor,
+      overdue: log.status === "missed",
     },
   });
 });

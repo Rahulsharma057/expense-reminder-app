@@ -42,8 +42,12 @@ const ensureTodaysLogs = async () => {
 const notifyDueLogs = async () => {
   const now = new Date();
 
+  // "missed" is included too — it's not treated as resolved, just as
+  // "overdue with no response yet". It keeps getting nagged every
+  // RENOTIFY_GAP_MS same as a still-pending dose, indefinitely, until
+  // the user actually acts (Taken/Skip, or Undo then one of those).
   const due = await MedicineLog.find({
-    status: "pending",
+    status: { $in: ["pending", "missed"] },
     $or: [
       { snoozedUntil: { $lte: now } },
       { snoozedUntil: null, scheduledFor: { $lte: now } },
@@ -54,13 +58,15 @@ const notifyDueLogs = async () => {
     if (!log.medicine) continue; // medicine was deleted after this log was created
 
     const dueSince = log.snoozedUntil || log.scheduledFor;
-    if (now - dueSince > MISSED_AFTER_MS) {
-      log.status = "missed";
-      await log.save();
+    const justWentOverdue = log.status === "pending" && now - dueSince > MISSED_AFTER_MS;
+    if (justWentOverdue) log.status = "missed";
+
+    if (log.notifiedAt && now - log.notifiedAt < RENOTIFY_GAP_MS) {
+      if (justWentOverdue) await log.save(); // keep the status flip even if this tick skips notifying
       continue;
     }
 
-    if (log.notifiedAt && now - log.notifiedAt < RENOTIFY_GAP_MS) continue;
+    const isOverdue = log.status === "missed";
 
     const payload = {
       logId: String(log._id),
@@ -69,6 +75,7 @@ const notifyDueLogs = async () => {
       slot: log.slot,
       photoUrl: log.medicine.photoUrl || "",
       scheduledFor: log.scheduledFor,
+      overdue: isOverdue,
     };
 
     const takeWithLabel = TAKE_WITH_LABEL[log.medicine.takeWith] || "";
@@ -80,7 +87,7 @@ const notifyDueLogs = async () => {
     ].filter(Boolean);
 
     sendPushToUser(log.user, {
-      title: `${pickDueTitle()} — ${log.medicine.name}`,
+      title: isOverdue ? `⚠️ Overdue — ${log.medicine.name}` : `${pickDueTitle()} — ${log.medicine.name}`,
       body: bodyParts.join(" · "),
       url: "/medicine-reminders",
       tag: `medicine-${log._id}`,

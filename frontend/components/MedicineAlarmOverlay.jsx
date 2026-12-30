@@ -78,7 +78,9 @@ export default function MedicineAlarmOverlay({ payload, onTaken, onSnooze, onSki
         ) : (
           <AlarmRoundedIcon sx={{ fontSize: 72, color: "#FBBF24", mt: 1 }} />
         )}
-        <Typography variant="h5" fontWeight={800} sx={{ mt: 1 }}>Medicine Time!</Typography>
+        <Typography variant="h5" fontWeight={800} sx={{ mt: 1, color: payload.overdue ? "#F87171" : "inherit" }}>
+          {payload.overdue ? "⚠️ Overdue!" : "Medicine Time!"}
+        </Typography>
         <Typography variant="h6">{payload.medicineName}</Typography>
         {payload.dose ? <Typography sx={{ opacity: 0.8 }}>{payload.dose}</Typography> : null}
         {payload.scheduledFor && (
