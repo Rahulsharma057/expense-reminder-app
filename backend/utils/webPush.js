@@ -98,6 +98,13 @@ const payload = JSON.stringify({
   ...rest,
 });
 
+  // "high" urgency tells the push service (FCM/APNs/etc.) to wake the
+  // device and deliver this immediately instead of batching it for
+  // later — the difference between an alarm firing on time on the lock
+  // screen and it only showing once the phone is next picked up.
+  const isAlarm = notificationType === "medicine-alarm";
+  const sendOptions = isAlarm ? { urgency: "high", TTL: 60 } : undefined;
+
   await Promise.all(
     subscriptions.map(async (sub) => {
       try {
@@ -106,7 +113,8 @@ const payload = JSON.stringify({
             endpoint: sub.endpoint,
             keys: sub.keys,
           },
-          payload
+          payload,
+          sendOptions
         );
       } catch (err) {
         // 404/410 = browser/OS says this subscription is dead.
